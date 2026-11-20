@@ -585,30 +585,39 @@ class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
+                              // 黑胶唱片本体：拟真深邃黑胶材质 + 细腻同心凹槽微光
                               DecoratedBox(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  gradient: RadialGradient(
+                                  gradient: const RadialGradient(
                                     colors: [
-                                      Colors.white.withValues(alpha: .88),
-                                      Colors.white.withValues(alpha: .58),
-                                      Colors.white.withValues(alpha: .22),
+                                      Color(0xFF252932),
+                                      Color(0xFF14171E),
+                                      Color(0xFF0A0C10),
                                     ],
-                                    stops: const [0, .62, 1],
+                                    stops: [0.0, 0.65, 1.0],
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.15),
+                                    width: 1.2,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: .26,
-                                      ),
-                                      blurRadius: 30,
-                                      offset: const Offset(0, 18),
+                                      color: Colors.black.withValues(alpha: .55),
+                                      blurRadius: 28,
+                                      offset: const Offset(0, 14),
+                                    ),
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: .30),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 4),
                                     ),
                                   ],
                                 ),
                                 child: const SizedBox.expand(),
                               ),
-                              for (final ratio in const [.36, .52, .68, .82])
+                              // 黑胶唱片同心声波刻槽纹理 (Vinyl Grooves)
+                              for (final ratio in const [.42, .54, .66, .78, .88])
                                 SizedBox.square(
                                   dimension: discSize * ratio,
                                   child: DecoratedBox(
@@ -616,8 +625,9 @@ class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: Colors.white.withValues(
-                                          alpha: .16,
+                                          alpha: .06,
                                         ),
+                                        width: 1.0,
                                       ),
                                     ),
                                   ),
@@ -631,12 +641,27 @@ class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
                                   highRes: true,
                                 ),
                               ),
+                              // 唱片中心镀银/镀金转轴孔
                               SizedBox.square(
-                                dimension: discSize * .08,
+                                dimension: discSize * .075,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: Colors.white.withValues(alpha: .82),
+                                    gradient: const RadialGradient(
+                                      colors: [
+                                        Color(0xFFFFFFFF),
+                                        Color(0xFFD6D9E0),
+                                        Color(0xFF8E93A0),
+                                      ],
+                                      stops: [0.0, 0.5, 1.0],
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: .4),
+                                        blurRadius: 4,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -717,7 +742,9 @@ class LandscapeRightPanel extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (currentSong != null)
+            // 紧凑横屏（如手机横屏高度 < 350）下顶栏已完整展示歌名和歌手，
+            // 右栏隐藏冗余标题以将全部垂直空间完整留给歌词滚动。
+            if (currentSong != null && !compact)
               Padding(
                 padding: EdgeInsets.only(
                   bottom: veryTight ? 6.0 : 12.0,

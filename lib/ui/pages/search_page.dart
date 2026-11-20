@@ -13,6 +13,7 @@ import '../../services/network_monitor.dart';
 import '../../services/search_history_service.dart';
 import '../widgets/artwork.dart';
 import '../widgets/app_search_field.dart';
+import '../widgets/app_song_row.dart';
 import '../widgets/horizontal_wheel_scroll.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/mv_card.dart';
@@ -23,6 +24,7 @@ import '../keyboard_focus_guard.dart';
 import '../player/song_tap_handler.dart';
 import 'artist_detail_page.dart';
 import 'identify_page.dart';
+import 'webdav_settings_page.dart';
 import 'mv_player_page.dart';
 import 'playlist_detail_page.dart';
 import 'dart:math' as math;
@@ -55,7 +57,7 @@ class SearchPage extends StatefulWidget {
 }
 
 /// 搜索平台。
-enum _SearchPlatform { kugou, netease }
+enum _SearchPlatform { kugou, netease, webdav }
 
 /// 酷狗搜索类型。
 enum _SearchType { song, artist, album, playlist, mv }
@@ -210,6 +212,16 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _fetchSuggestions(String keywords) async {
+    if (_platform == _SearchPlatform.webdav) {
+      final webDav = widget.player.webDavController;
+      final hits = webDav?.searchSongs(keywords) ?? const <Song>[];
+      final suggestions =
+          hits.take(8).map((s) => '${s.title} - ${s.artist}').toList();
+      if (mounted && _controller.text.trim() == keywords) {
+        setState(() => _suggestions = suggestions);
+      }
+      return;
+    }
     try {
       final suggestions = await widget.api.searchSuggest(keywords);
       if (mounted && _controller.text.trim() == keywords) {
@@ -237,6 +249,10 @@ class _SearchPageState extends State<SearchPage> {
     try {
       if (_platform == _SearchPlatform.netease) {
         final songs = await widget.api.searchNetEaseSongs(keywords);
+        if (mounted && seq == _searchSeq) setState(() => _results = songs);
+      } else if (_platform == _SearchPlatform.webdav) {
+        final webDav = widget.player.webDavController;
+        final songs = webDav?.searchSongs(keywords) ?? const <Song>[];
         if (mounted && seq == _searchSeq) setState(() => _results = songs);
       } else {
         switch (_searchType) {
@@ -676,9 +692,8 @@ class _SearchPageState extends State<SearchPage> {
 
     return Column(
       children: [
-        // 平台切换栏（仅搜索状态下显示）
-        if (text.isNotEmpty || _searched)
-          _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
+        // 平台切换栏（酷狗 / 网易云 / WebDAV）
+        _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
         // 酷狗搜索类型切换
         if ((text.isNotEmpty || _searched) &&
             _platform == _SearchPlatform.kugou)
@@ -704,8 +719,38 @@ class _SearchPageState extends State<SearchPage> {
           onRetry: () => _search(text),
         );
       }
-      // 网易云只搜歌曲
-      if (_platform == _SearchPlatform.netease) {
+      // 网易云与 WebDAV 只搜歌曲
+      if (_platform == _SearchPlatform.netease ||
+          _platform == _SearchPlatform.webdav) {
+        if (_platform == _SearchPlatform.webdav) {
+          final webDav = widget.player.webDavController;
+          if (webDav == null || !webDav.isConfigured) {
+            return _WebDavNotConfiguredView(
+              onConfigure: () {
+                if (webDav != null) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WebDavSettingsPage(controller: webDav),
+                    ),
+                  );
+                } else {
+                  Toast.info('WebDAV 控制器未就绪');
+                }
+              },
+            );
+          }
+          if (webDav.allSongs.isEmpty) {
+            return _WebDavEmptyLibraryView(
+              onSync: () async {
+                setState(() => _loading = true);
+                await webDav.sync();
+                if (mounted) {
+                  _search(text);
+                }
+              },
+            );
+          }
+        }
         return _results.isEmpty
             ? _EmptyResults(keyword: text)
             : SearchSongResults(
@@ -781,6 +826,76 @@ class _SearchPageState extends State<SearchPage> {
             icon: const Icon(Icons.refresh_rounded, size: 18),
             label: const Text('加载失败，点击重试'),
           ),
+        );
+      }
+
+      if (_platform == _SearchPlatform.webdav) {
+        final webDav = widget.player.webDavController;
+        if (webDav == null || !webDav.isConfigured) {
+          return _WebDavNotConfiguredView(
+            onConfigure: () {
+              if (webDav != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WebDavSettingsPage(controller: webDav),
+                  ),
+                );
+              } else {
+                Toast.info('WebDAV 控制器未就绪');
+              }
+            },
+          );
+        }
+        if (webDav.allSongs.isEmpty) {
+          return _WebDavEmptyLibraryView(
+            onSync: () async {
+              setState(() => _loading = true);
+              await webDav.sync();
+              if (mounted) {
+                setState(() => _loading = false);
+              }
+            },
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.cloud_done_rounded,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'WebDAV 曲库（共 ${webDav.allSongs.length} 首）',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () async {
+                    setState(() => _loading = true);
+                    await webDav.sync();
+                    if (mounted) {
+                      setState(() => _loading = false);
+                    }
+                  },
+                  icon: const Icon(Icons.sync_rounded, size: 16),
+                  label: const Text('重新同步'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (final song in webDav.allSongs.take(50))
+              AppSongRow(
+                song: song,
+                player: widget.player,
+                onTap: () => _playSong(song),
+              ),
+          ],
         );
       }
 
@@ -1086,7 +1201,11 @@ class _PlatformSelector extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    p == _SearchPlatform.kugou ? '酷狗' : '网易云',
+                    p == _SearchPlatform.kugou
+                        ? '酷狗'
+                        : p == _SearchPlatform.netease
+                            ? '网易云'
+                            : 'WebDAV',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: platform == p
                           ? colorScheme.onPrimary
@@ -1104,6 +1223,100 @@ class _PlatformSelector extends StatelessWidget {
             const SizedBox(width: 10),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _WebDavNotConfiguredView extends StatelessWidget {
+  const _WebDavNotConfiguredView({required this.onConfigure});
+
+  final VoidCallback onConfigure;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 56,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: .5),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'WebDAV 云盘音源未配置',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '配置 WebDAV 服务器后，即可搜索并点播自己的云端音乐',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: onConfigure,
+              icon: const Icon(Icons.settings_rounded, size: 18),
+              label: const Text('前往配置 WebDAV'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WebDavEmptyLibraryView extends StatelessWidget {
+  const _WebDavEmptyLibraryView({required this.onSync});
+
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.sync_problem_rounded,
+              size: 56,
+              color: colorScheme.onSurfaceVariant.withValues(alpha: .5),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'WebDAV 曲库尚未扫描或为空',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '点击下方按钮立即扫描 WebDAV 服务器音频文件',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: onSync,
+              icon: const Icon(Icons.sync_rounded, size: 18),
+              label: const Text('立即同步曲库'),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -110,6 +110,12 @@ class DiskCachedImageProvider extends ImageProvider<DiskCachedImageProvider> {
   ) async {
     final resolved = Uri.base.resolve(url);
     final request = await _httpClient.getUrl(resolved);
+    // 注入现代移动端 User-Agent，避免网易云 CDN (*.music.126.net) 等平台
+    // 对 Dart/3.x 默认 UA 实施 ACL 拦截返回 403 Forbidden (ua_acl.access)。
+    request.headers.set(
+      HttpHeaders.userAgentHeader,
+      'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    );
     final response = await request.close();
     if (response.statusCode != HttpStatus.ok) {
       // 网络可能只是临时不可用：排空响应体后抛出，让上层 errorBuilder 兜底，

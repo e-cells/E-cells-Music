@@ -35,6 +35,7 @@ class TouchSidebar extends StatelessWidget {
     required this.onSearchTap,
     required this.player,
     required this.auth,
+    this.compact = false,
   });
 
   final List<TouchSidebarItem> items;
@@ -44,8 +45,10 @@ class TouchSidebar extends StatelessWidget {
 
   final PlayerController player;
   final AuthController auth;
+  final bool compact;
 
   static const double width = 208;
+  static const double compactWidth = 64;
 
   @override
   Widget build(BuildContext context) {
@@ -54,61 +57,91 @@ class TouchSidebar extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
 
     return SizedBox(
-      width: width,
+      width: compact ? compactWidth : width,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 搜索入口胶囊：样式与车机顶栏搜索药丸同语言（描边浅底胶囊）。
+          // 搜索入口胶囊：展开态为胶囊，紧凑态为居中圆形按钮
           Padding(
-            padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 4),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onSearchTap,
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? colorScheme.surfaceContainerHighest
-                      : colorScheme.surfaceContainerHighest.withValues(
-                          alpha: .54,
-                        ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: isDark
-                        ? colorScheme.outlineVariant.withValues(alpha: .85)
-                        : colorScheme.outlineVariant.withValues(alpha: .45),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 8 : 12,
+              topInset + 8,
+              compact ? 8 : 12,
+              4,
+            ),
+            child: compact
+                ? IconButton(
+                    tooltip: '搜索',
+                    onPressed: onSearchTap,
+                    style: IconButton.styleFrom(
+                      backgroundColor: isDark
+                          ? colorScheme.surfaceContainerHighest
+                          : colorScheme.surfaceContainerHighest.withValues(
+                              alpha: .54,
+                            ),
+                      side: BorderSide(
+                        color: isDark
+                            ? colorScheme.outlineVariant.withValues(alpha: .85)
+                            : colorScheme.outlineVariant.withValues(alpha: .45),
+                        width: 1,
+                      ),
+                    ),
+                    icon: Icon(
                       Icons.search_rounded,
                       size: 20,
                       color: isDark
                           ? colorScheme.onSurface.withValues(alpha: .92)
                           : colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '搜索',
-                      style: TextStyle(
-                        fontSize: 14,
+                  )
+                : GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onSearchTap,
+                    child: Container(
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
                         color: isDark
-                            ? colorScheme.onSurface.withValues(alpha: .62)
-                            : colorScheme.onSurfaceVariant,
+                            ? colorScheme.surfaceContainerHighest
+                            : colorScheme.surfaceContainerHighest.withValues(
+                                alpha: .54,
+                              ),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: isDark
+                              ? colorScheme.outlineVariant.withValues(alpha: .85)
+                              : colorScheme.outlineVariant.withValues(alpha: .45),
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: isDark
+                                ? colorScheme.onSurface.withValues(alpha: .92)
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '搜索',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: isDark
+                                  ? colorScheme.onSurface.withValues(alpha: .62)
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 8 : 12,
                 vertical: 4,
               ),
               children: [
@@ -116,13 +149,14 @@ class TouchSidebar extends StatelessWidget {
                   _TouchSidebarTile(
                     item: item,
                     selected: index == selectedIndex,
+                    compact: compact,
                     colorScheme: colorScheme,
                     onTap: () => onSelect(index),
                   ),
               ],
             ),
           ),
-          SidebarMiniPlayer(player: player, auth: auth),
+          SidebarMiniPlayer(player: player, auth: auth, compact: compact),
         ],
       ),
     );
@@ -135,58 +169,71 @@ class _TouchSidebarTile extends StatelessWidget {
     required this.selected,
     required this.colorScheme,
     required this.onTap,
+    this.compact = false,
   });
 
   final TouchSidebarItem item;
   final bool selected;
   final ColorScheme colorScheme;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final foreground = selected
         ? colorScheme.primary
         : colorScheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      selected: selected,
-      onTap: onTap,
-      child: InkWell(
+    return Tooltip(
+      message: compact ? item.label : '',
+      child: Semantics(
+        button: true,
+        selected: selected,
         onTap: onTap,
-        excludeFromSemantics: true,
-        borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          height: 44,
-          margin: const EdgeInsets.symmetric(vertical: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected
-                ? colorScheme.primary.withValues(alpha: .12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                selected ? item.activeIcon : item.icon,
-                size: 22,
-                color: foreground,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: foreground,
+        child: InkWell(
+          onTap: onTap,
+          excludeFromSemantics: true,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            height: 44,
+            margin: const EdgeInsets.symmetric(vertical: 2),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12),
+            decoration: BoxDecoration(
+              color: selected
+                  ? colorScheme.primary.withValues(alpha: .12)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: compact
+                ? Center(
+                    child: Icon(
+                      selected ? item.activeIcon : item.icon,
+                      size: 24,
+                      color: foreground,
+                    ),
+                  )
+                : Row(
+                    children: [
+                      Icon(
+                        selected ? item.activeIcon : item.icon,
+                        size: 22,
+                        color: foreground,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                            color: foreground,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ],
           ),
         ),
       ),
@@ -205,10 +252,12 @@ class SidebarMiniPlayer extends StatelessWidget {
     super.key,
     required this.player,
     required this.auth,
+    this.compact = false,
   });
 
   final PlayerController player;
   final AuthController auth;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -222,6 +271,41 @@ class SidebarMiniPlayer extends StatelessWidget {
         builder: (context, _) {
           final song = player.currentSong;
           if (song == null) return const SizedBox.shrink();
+          if (compact) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 8 + bottomInset),
+              child: Tooltip(
+                message: '${song.title} - ${song.artist}',
+                child: InkWell(
+                  onTap: () => PlayerPageRoute.open(
+                    context,
+                    player: player,
+                    auth: auth,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Artwork(url: song.coverUrl, size: 44, borderRadius: 22),
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.black.withValues(alpha: 0.35),
+                        ),
+                        child: Icon(
+                          player.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          size: 22,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           return Padding(
             padding: EdgeInsets.fromLTRB(12, 4, 12, 8 + bottomInset),
             child: Container(

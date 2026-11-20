@@ -57,6 +57,8 @@ mixin _PlayerPlayback on _PlayerControllerBase {
     // 歌曲与 MV 互斥：歌曲起播先停 MV（视频/音频焦点不打架）。
     onPauseMvPlayer?.call();
     final isSameSong = currentSong?.hash == song.hash;
+    isWebDavFallback = false;
+    _actualAudioQuality = null;
     if (!preserveClimax) {
       _climaxEndTime = null;
       climax = null;
@@ -140,8 +142,8 @@ mixin _PlayerPlayback on _PlayerControllerBase {
     );
     // 预缓存封面图，避免打开播放页时出现纯色背景闪烁
     _precacheCover(song);
-    // 本地歌曲播放时检查内嵌封面，若无内嵌封面则联网匹配封面
-    if (song.source == SongSource.local) {
+    // 本地歌曲与 WebDAV 歌曲播放时检查封面，若无封面则联网匹配封面
+    if (song.source == SongSource.local || song.source == SongSource.webdav) {
       unawaited(_resolveLocalSongArtwork(song));
     }
     unawaited(_syncDesktopLyricsVisibility());
@@ -194,12 +196,35 @@ mixin _PlayerPlayback on _PlayerControllerBase {
         _resetStaleLoudnessGain();
       }
       unawaited(_analyzeAndApplyLoudness(song: song, url: url));
-      await _audioHandler.loadSong(
-        song: song,
-        url: url,
-        queueSongs: this.queue,
-        queueIndex: currentIndex,
-      );
+      Map<String, String>? authHeaders;
+      bool allowSelfSignedCert = false;
+      if (song.source == SongSource.webdav) {
+        authHeaders = webDavController?.authHeaders;
+        allowSelfSignedCert =
+            webDavController?.config.allowSelfSignedCert ?? false;
+      } else if (webDavController != null &&
+          webDavController!.isConfigured &&
+          url.startsWith(webDavController!.config.normalizedServerUrl)) {
+        authHeaders = webDavController?.authHeaders;
+        allowSelfSignedCert = webDavController!.config.allowSelfSignedCert;
+      }
+      if (authHeaders != null || allowSelfSignedCert) {
+        await _audioHandler.loadSongWithHeaders(
+          song: song,
+          url: url,
+          queueSongs: this.queue,
+          queueIndex: currentIndex,
+          headers: authHeaders,
+          allowSelfSignedCert: allowSelfSignedCert,
+        );
+      } else {
+        await _audioHandler.loadSong(
+          song: song,
+          url: url,
+          queueSongs: this.queue,
+          queueIndex: currentIndex,
+        );
+      }
       // loadSong（setUrl 等待后端就绪）期间同样可能被更新的切歌抢先：
       // 旧歌的 seek/play/缓存后置动作全部作废，避免新歌被旧歌的
       // 播放指令打回。
@@ -701,7 +726,11 @@ mixin _PlayerPlayback on _PlayerControllerBase {
   @override
   void _applyResolvedLocalCover(Song song, String coverUrl) {
     if (coverUrl.isEmpty) return;
-    localMusic?.updateSongCover(song.id, coverUrl);
+    if (song.source == SongSource.local) {
+      localMusic?.updateSongCover(song.id, coverUrl);
+    } else if (song.source == SongSource.webdav) {
+      webDavController?.updateSongCover(song.hash, coverUrl);
+    }
     if (currentSong?.hash == song.hash) {
       currentSong = currentSong!.copyWith(coverUrl: coverUrl);
       _precacheCover(currentSong!);
@@ -712,16 +741,32 @@ mixin _PlayerPlayback on _PlayerControllerBase {
   }
 
   Future<void> _resolveLocalSongArtwork(Song song) async {
-    if (song.source != SongSource.local) return;
-
-    // 1. 检查本地音频是否有内嵌封面
-    final embeddedPath = await localMusic?.getOrExtractEmbeddedCover(song);
-    if (embeddedPath != null && embeddedPath.isNotEmpty) {
-      _applyResolvedLocalCover(song, embeddedPath);
+    if (song.source != SongSource.local && song.source != SongSource.webdav) {
       return;
     }
 
-    // 2. 若无内嵌封面，先查缓存（此前若已为该歌曲匹配过网络封面）
+    // 1. 优先走统一的 SongCoverService（优先内嵌，无内嵌联网搜索，持久化缓存）
+    try {
+      final resolved = await SongCoverService.instance.resolveCover(
+        song,
+        webDavConfig: webDavController?.config,
+      );
+      if (resolved != null && resolved.isNotEmpty) {
+        _applyResolvedLocalCover(song, resolved);
+        return;
+      }
+    } catch (_) {}
+
+    // 2. 检查本地音频是否有内嵌封面（仅本地文件备用兜底）
+    if (song.source == SongSource.local) {
+      final embeddedPath = await localMusic?.getOrExtractEmbeddedCover(song);
+      if (embeddedPath != null && embeddedPath.isNotEmpty) {
+        _applyResolvedLocalCover(song, embeddedPath);
+        return;
+      }
+    }
+
+    // 3. 若无内嵌封面，先查缓存（此前若已为该歌曲匹配过网络封面）
     final cacheKey = 'cache_local_cover_${song.hash}';
     final cache = cacheService;
     if (cache != null) {
@@ -738,7 +783,7 @@ mixin _PlayerPlayback on _PlayerControllerBase {
       } catch (_) {}
     }
 
-    // 3. 本地无内嵌封面且无缓存：联网匹配封面！
+    // 4. 本地无内嵌封面且无缓存：联网匹配封面！
     try {
       final candidates = await _searchLocalSongCandidates(song);
       final best = _findBestLocalMatch(candidates, song);
@@ -767,6 +812,13 @@ mixin _PlayerPlayback on _PlayerControllerBase {
     if (song.source == SongSource.local) {
       return PlayUrl(url: song.id, hash: song.hash);
     }
+    if (song.source == SongSource.webdav) {
+      if (webDavController != null && webDavController!.isConfigured) {
+        final streamUrl = webDavController!.getSongStreamUrl(song);
+        return PlayUrl(url: streamUrl, hash: song.hash);
+      }
+      throw Exception('WebDAV 音源未配置或未就绪');
+    }
     if (song.isCloudDrive) {
       return _api.cloudSongUrl(song);
     }
@@ -778,32 +830,79 @@ mixin _PlayerPlayback on _PlayerControllerBase {
       );
     }
 
+    // 酷狗下架/无音频歌曲：直接优先匹配 WebDAV 替补音源，无需走无意义的网络重试
+    if (song.isKugouUnavailable) {
+      if (webDavController != null && webDavController!.isConfigured) {
+        final match = webDavController!.findMatchingSong(song);
+        if (match != null) {
+          final streamUrl = webDavController!.getSongStreamUrl(match);
+          isWebDavFallback = true;
+          debugPrint('[易格][WebDAV] 下架歌曲直连 WebDAV 音源: ${song.title} -> ${match.id}');
+          return PlayUrl(url: streamUrl, hash: song.hash);
+        }
+      }
+      throw Exception('该歌曲在酷狗已下架，且未在 WebDAV 云盘中找到对应音频');
+    }
+
     try {
       final playUrl = await _api.songUrl(song, quality: audioQuality);
-      if (playUrl.url.isNotEmpty || !smartQualityEnabled) {
+      if (playUrl.url.isNotEmpty) {
         return playUrl;
       }
       // 返回空地址：按智能音质策略降级重试
-      final fallback = PlayerQualityLogic.nextLowerQuality(audioQuality);
-      if (fallback == null) return playUrl;
-      return await _api.songUrl(song, quality: fallback);
-    } catch (error) {
-      if (!smartQualityEnabled) rethrow;
-      // 网络请求失败：尝试降级重试
-      final fallback = PlayerQualityLogic.nextLowerQuality(audioQuality);
-      if (fallback == null) rethrow;
-      try {
-        final retryUrl = await _api.songUrl(song, quality: fallback);
-        if (retryUrl.url.isNotEmpty) {
-          debugPrint(
-            '[易格][smart-quality] ${audioQuality.badge} 失败，'
-            '已降级为 ${fallback.badge}',
-          );
-          return retryUrl;
+      if (smartQualityEnabled) {
+        final fallback = PlayerQualityLogic.nextLowerQuality(audioQuality);
+        if (fallback != null) {
+          final retryUrl = await _api.songUrl(song, quality: fallback);
+          if (retryUrl.url.isNotEmpty) {
+            _actualAudioQuality = fallback;
+            return retryUrl;
+          }
         }
-      } catch (_) {
-        // 降级也失败，抛出原始错误
       }
+
+      // 酷狗返回空地址（可能下架/无版权）：尝试 WebDAV 替补
+      if (webDavController != null && webDavController!.isConfigured) {
+        final match = webDavController!.findMatchingSong(song);
+        if (match != null) {
+          final streamUrl = webDavController!.getSongStreamUrl(match);
+          isWebDavFallback = true;
+          debugPrint('[易格][WebDAV] 酷狗返回空地址，已自动替补为 WebDAV 音源: ${song.title} -> ${match.id}');
+          return PlayUrl(url: streamUrl, hash: song.hash);
+        }
+      }
+
+      return playUrl;
+    } catch (error) {
+      // 网络或接口失败：尝试降级重试
+      if (smartQualityEnabled) {
+        final fallback = PlayerQualityLogic.nextLowerQuality(audioQuality);
+        if (fallback != null) {
+          try {
+            final retryUrl = await _api.songUrl(song, quality: fallback);
+            if (retryUrl.url.isNotEmpty) {
+              _actualAudioQuality = fallback;
+              debugPrint(
+                '[易格][smart-quality] ${audioQuality.badge} 失败，'
+                '已降级为 ${fallback.badge}',
+              );
+              return retryUrl;
+            }
+          } catch (_) {}
+        }
+      }
+
+      // 酷狗接口异常（版权下架或网络失败）：尝试 WebDAV 替补
+      if (webDavController != null && webDavController!.isConfigured) {
+        final match = webDavController!.findMatchingSong(song);
+        if (match != null) {
+          final streamUrl = webDavController!.getSongStreamUrl(match);
+          isWebDavFallback = true;
+          debugPrint('[易格][WebDAV] 酷狗接口异常，已自动替补为 WebDAV 音源: ${song.title} -> ${match.id}');
+          return PlayUrl(url: streamUrl, hash: song.hash);
+        }
+      }
+
       rethrow;
     }
   }

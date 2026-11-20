@@ -209,6 +209,12 @@ class _DownloadedList extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => _enrichAllMetadata(context),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                      label: const Text('补全标签'),
+                    ),
+                    const SizedBox(width: 4),
                     TextButton(
                       onPressed: () => _confirmClearAll(context),
                       child: const Text('清空全部'),
@@ -283,6 +289,12 @@ class _DownloadedList extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
+                TextButton.icon(
+                  onPressed: () => _enrichAllMetadata(context),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                  label: const Text('补全标签'),
+                ),
+                const SizedBox(width: 4),
                 TextButton(
                   onPressed: () => _confirmClearAll(context),
                   child: const Text('清空全部'),
@@ -394,6 +406,19 @@ class _DownloadedList extends StatelessWidget {
       anchor: anchor,
       actions: [
         SongSheetAction(
+          icon: Icons.auto_awesome_rounded,
+          title: '补全封面与歌词',
+          onTap: () async {
+            Toast.show('正在补全封面与歌词...', type: ToastType.info);
+            final ok = await downloads.enrichDownloadMetadata(song);
+            if (ok) {
+              Toast.show('封面艺术与歌词已成功补全！', type: ToastType.success);
+            } else {
+              Toast.show('补全失败，请检查网络后重试', type: ToastType.error);
+            }
+          },
+        ),
+        SongSheetAction(
           icon: Icons.delete_outline_rounded,
           title: '删除下载',
           danger: true,
@@ -456,6 +481,23 @@ class _DownloadedList extends StatelessWidget {
       }(),
     );
   }
+
+  void _enrichAllMetadata(BuildContext context) {
+    unawaited(
+      () async {
+        final confirmed = await showAppConfirmDialog(
+          context,
+          title: '补全所有封面与歌词',
+          message: '将为所有已下载歌曲内嵌专辑封面与歌词，并生成同名 .lrc 外挂歌词文件，便于车机及第三方播放器稳定读取。是否开始？',
+          confirmText: '开始补全',
+        );
+        if (!confirmed) return;
+        Toast.show('开始在后台补全封面与歌词...', type: ToastType.info);
+        final count = await downloads.enrichAllDownloadedMetadata();
+        Toast.show('补全完成！共处理 $count 首歌曲', type: ToastType.success);
+      }(),
+    );
+  }
 }
 
 /// 已下载歌曲行。
@@ -511,6 +553,21 @@ class _DownloadedSongRow extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded),
+              title: const Text('补全封面与歌词'),
+              subtitle: const Text('内嵌封面与歌词，并生成同名 .lrc 歌词'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                Toast.show('正在补全封面与歌词...', type: ToastType.info);
+                final ok = await downloads.enrichDownloadMetadata(song);
+                if (ok) {
+                  Toast.show('封面艺术与歌词已成功补全！', type: ToastType.success);
+                } else {
+                  Toast.show('补全失败，请检查网络后重试', type: ToastType.error);
+                }
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.delete_outline_rounded),
               title: const Text('删除下载'),

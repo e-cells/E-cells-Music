@@ -21,7 +21,9 @@ import 'playlist_detail_page.dart';
 import 'settings_page.dart';
 import 'local_songs_page.dart';
 import '../../controllers/local_music_controller.dart';
+import '../../controllers/webdav_controller.dart';
 import '../../core/pinyin_utils.dart';
+import 'webdav_page.dart';
 
 /// 歌单排序模式。
 enum _PlaylistSortMode { defaultOrder, byName, bySongCount, byCreatedTime }
@@ -35,6 +37,7 @@ class LibraryPage extends StatefulWidget {
     required this.downloads,
     required this.theme,
     required this.localMusic,
+    this.webDavController,
   });
 
   final MusicApi api;
@@ -43,6 +46,7 @@ class LibraryPage extends StatefulWidget {
   final DownloadController downloads;
   final ThemeController theme;
   final LocalMusicController localMusic;
+  final WebDavController? webDavController;
 
   @override
   State<LibraryPage> createState() => LibraryPageState();
@@ -73,7 +77,18 @@ class LibraryPageState extends State<LibraryPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _webDav?.addListener(_onWebDavChanged);
+  }
+
+  void _onWebDavChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _webDav?.removeListener(_onWebDavChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -82,6 +97,16 @@ class LibraryPageState extends State<LibraryPage> {
   bool _expandedCollected = true;
   bool _expandedAlbums = false;
   bool _expandedCloud = true;
+  bool _expandedWebDav = true;
+
+  WebDavController? get _webDav {
+    if (widget.webDavController != null) return widget.webDavController;
+    try {
+      return widget.player.webDavController;
+    } catch (_) {
+      return null;
+    }
+  }
 
   // 歌单排序模式
   _PlaylistSortMode _sortMode = _PlaylistSortMode.defaultOrder;
@@ -328,12 +353,15 @@ class LibraryPageState extends State<LibraryPage> {
               widget.auth,
               widget.downloads,
               widget.localMusic,
+              ?_webDav,
             ]),
             builder: (context, _) {
               final created = widget.auth.createdPlaylists;
+              final webdavPlaylists = _webDav?.asPlaylistSummaries ?? const [];
+              final allCreated = [...created, ...webdavPlaylists];
               final collected = widget.auth.collectedPlaylists;
               final albums = widget.auth.collectedAlbums;
-              final sortedCreated = _sortedPlaylists(created);
+              final sortedCreated = _sortedPlaylists(allCreated);
               final sortedCollected = _sortedPlaylists(collected);
               final sortedAlbums = _sortedPlaylists(albums);
 
@@ -614,6 +642,49 @@ class LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
 
+                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
+
+                  // 8. 折叠分组 5：WebDAV 音源（独立放在「我的云盘」正下方）
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: _CollapsibleSection(
+                        title: 'WebDAV 音源',
+                        count: _webDav?.playlists.length ?? 0,
+                        isExpanded: _expandedWebDav,
+                        onToggle: () =>
+                            setState(() => _expandedWebDav = !_expandedWebDav),
+                        child: _WebDavSection(
+                          webDav: _webDav,
+                          onOpenWebDav: () {
+                            if (_webDav != null) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => WebDavPage(
+                                    api: widget.api,
+                                    auth: widget.auth,
+                                    player: widget.player,
+                                    controller: _webDav!,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          onOpenPlaylist: _openPlaylist,
+                          onPlayAll: (folder) {
+                            if (folder.songs.isNotEmpty) {
+                              widget.player.playSong(
+                                folder.songs.first,
+                                queue: List<Song>.of(folder.songs),
+                              );
+                              Toast.show('开始播放「${folder.folderName}」全部歌曲');
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+
                   // 底部安全留白，避免内容被悬浮黑胶底栏遮挡
                   const SliverToBoxAdapter(child: SizedBox(height: 120)),
                 ],
@@ -860,59 +931,89 @@ class _LibraryQuickGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isWide = size.width > size.height || size.width >= 720;
+
+    final likedCard = Expanded(
+      child: AnimatedBuilder(
+        animation: auth,
+        builder: (context, _) => _QuickHubTile(
+          icon: Icons.favorite_rounded,
+          title: '收藏',
+          subtitle: '${auth.likedCount} 首',
+          gradientColors: const [Color(0xFFFF85A1), Color(0xFFFF3366)],
+          onTap: onOpenLiked,
+        ),
+      ),
+    );
+
+    final recentCard = Expanded(
+      child: _QuickHubTile(
+        icon: Icons.access_time_filled_rounded,
+        title: '最近',
+        subtitle: '播放历史',
+        gradientColors: const [Color(0xFF70B9FE), Color(0xFF2C7BF6)],
+        onTap: onOpenRecent,
+      ),
+    );
+
+    final localCard = Expanded(
+      child: AnimatedBuilder(
+        animation: localMusic,
+        builder: (context, _) => _QuickHubTile(
+          icon: Icons.computer_rounded,
+          title: '本地',
+          subtitle: '${localMusic.songs.length} 首',
+          gradientColors: const [Color(0xFF67E3C8), Color(0xFF00BFA5)],
+          onTap: onOpenLocal,
+        ),
+      ),
+    );
+
+    final downloadCard = Expanded(
+      child: AnimatedBuilder(
+        animation: downloads,
+        builder: (context, _) => _QuickHubTile(
+          icon: Icons.download_done_rounded,
+          title: '已下载',
+          subtitle: '${downloads.downloadedSongs.length} 首',
+          gradientColors: const [Color(0xFF81D4FA), Color(0xFF0288D1)],
+          onTap: onOpenDownloads,
+        ),
+      ),
+    );
+
+    if (isWide) {
+      // 宽屏/横屏/车机自适应：并排 1 行 4 列，节省约 84dp 垂直空间
+      return Row(
+        children: [
+          likedCard,
+          const SizedBox(width: 12),
+          recentCard,
+          const SizedBox(width: 12),
+          localCard,
+          const SizedBox(width: 12),
+          downloadCard,
+        ],
+      );
+    }
+
+    // 竖屏经典 2x2 网格
     return Column(
       children: [
         Row(
           children: [
-            Expanded(
-              child: _QuickHubTile(
-                icon: Icons.favorite_rounded,
-                title: '收藏',
-                subtitle: '${auth.likedCount} 首',
-                gradientColors: const [Color(0xFFFF85A1), Color(0xFFFF3366)],
-                onTap: onOpenLiked,
-              ),
-            ),
+            likedCard,
             const SizedBox(width: 12),
-            Expanded(
-              child: _QuickHubTile(
-                icon: Icons.access_time_filled_rounded,
-                title: '最近',
-                subtitle: '播放历史',
-                gradientColors: const [Color(0xFF70B9FE), Color(0xFF2C7BF6)],
-                onTap: onOpenRecent,
-              ),
-            ),
+            recentCard,
           ],
         ),
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(
-              child: AnimatedBuilder(
-                animation: localMusic,
-                builder: (context, _) => _QuickHubTile(
-                  icon: Icons.computer_rounded,
-                  title: '本地',
-                  subtitle: '${localMusic.songs.length} 首',
-                  gradientColors: const [Color(0xFF67E3C8), Color(0xFF00BFA5)],
-                  onTap: onOpenLocal,
-                ),
-              ),
-            ),
+            localCard,
             const SizedBox(width: 12),
-            Expanded(
-              child: AnimatedBuilder(
-                animation: downloads,
-                builder: (context, _) => _QuickHubTile(
-                  icon: Icons.download_done_rounded,
-                  title: '已下载',
-                  subtitle: '${downloads.downloadedSongs.length} 首',
-                  gradientColors: const [Color(0xFF81D4FA), Color(0xFF0288D1)],
-                  onTap: onOpenDownloads,
-                ),
-              ),
-            ),
+            downloadCard,
           ],
         ),
       ],
@@ -1244,7 +1345,187 @@ class _CloudDriveSectionItem extends StatelessWidget {
   }
 }
 
-// --- 5. 排序选项条目 (Sort Option Tile) ---
+// --- 4.1 WebDAV 音源独立列表项与子文件夹歌单组件 (WebDAV Section Item) ---
+
+class _WebDavSection extends StatelessWidget {
+  const _WebDavSection({
+    required this.webDav,
+    required this.onOpenWebDav,
+    required this.onOpenPlaylist,
+    required this.onPlayAll,
+  });
+
+  final WebDavController? webDav;
+  final VoidCallback onOpenWebDav;
+  final void Function(PlaylistSummary playlist) onOpenPlaylist;
+  final void Function(WebDavFolderPlaylist folder) onPlayAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final isConfigured = webDav?.isConfigured ?? false;
+    final playlists = webDav?.playlists ?? const [];
+
+    return Column(
+      children: [
+        // WebDAV 总入口卡片
+        LiquidGlassCard(
+          borderRadius: AppRadius.lg,
+          padding: EdgeInsets.zero,
+          enableTouchFlex: false,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onOpenWebDav,
+              mouseCursor: SystemMouseCursors.click,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF26A69A), Color(0xFF00796B)],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF00796B).withValues(alpha: isDark ? .40 : .30),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.dns_rounded, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'WebDAV 云盘音源',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            isConfigured
+                                ? '主目录: ${webDav!.config.normalizedRootPath} · 共 ${playlists.length} 个分类歌单'
+                                : '连接个人 WebDAV，自动添加子文件夹为分类歌单',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: colorScheme.outline,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        // 若已配置且扫描到子文件夹歌单，直接在下方展开展示子文件夹歌单卡片（展示前几个，更多可点击进入主页）
+        if (isConfigured && playlists.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          for (final folder in playlists.take(5)) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Card(
+                elevation: 0,
+                margin: EdgeInsets.zero,
+                color: isDark
+                    ? colorScheme.surfaceContainerLow
+                    : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: ListTile(
+                  dense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.folder_special_rounded,
+                      color: colorScheme.primary,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    folder.folderName,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    '${folder.songCount} 首歌 · ${folder.folderPath}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.play_circle_fill_rounded),
+                    color: colorScheme.primary,
+                    iconSize: 28,
+                    tooltip: '播放全部',
+                    onPressed: () => onPlayAll(folder),
+                  ),
+                  onTap: () {
+                    final summary = PlaylistSummary(
+                      id: 'webdav:${folder.folderPath}',
+                      title: folder.folderName,
+                      songCount: folder.songs.length,
+                      type: 0,
+                      source: 1,
+                    );
+                    onOpenPlaylist(summary);
+                  },
+                ),
+              ),
+            ),
+          ],
+          if (playlists.length > 5)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TextButton.icon(
+                onPressed: onOpenWebDav,
+                icon: const Icon(Icons.more_horiz_rounded),
+                label: Text('查看全部 ${playlists.length} 个分类歌单'),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
 
 class _SortOptionTile extends StatelessWidget {
   const _SortOptionTile({
@@ -1535,6 +1816,27 @@ class _PlaylistRowState extends State<_PlaylistRow> {
                               ),
                       ),
                     )
+                  else if (widget.playlist.id.startsWith('webdav:'))
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            colorScheme.primaryContainer,
+                            colorScheme.primary.withValues(alpha: 0.3),
+                          ],
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.folder_special_rounded,
+                        color: colorScheme.primary,
+                        size: 24,
+                      ),
+                    )
                   else
                     Artwork(
                       url: widget.playlist.coverUrl,
@@ -1546,17 +1848,46 @@ class _PlaylistRowState extends State<_PlaylistRow> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.playlist.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                widget.playlist.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (widget.playlist.id.startsWith('webdav:')) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  'WebDAV',
+                                  style: TextStyle(
+                                    color: colorScheme.onPrimaryContainer,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          widget.playlist.songCount == null
+                          widget.playlist.id.startsWith('webdav:')
+                              ? 'WebDAV 音源 · ${widget.playlist.songCount ?? 0} 首歌'
+                              : widget.playlist.songCount == null
                               ? (widget.playlist.subtitle ?? '歌单')
                               : '${widget.playlist.songCount} 首歌',
                           maxLines: 1,

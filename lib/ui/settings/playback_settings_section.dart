@@ -297,6 +297,14 @@ class PlaybackSettingsSection extends StatelessWidget {
                   onChanged: player.setLyricPageSkipButtonsEnabled,
                 ),
               ],
+              SettingsDivider(),
+              SettingsTile(
+                icon: Icons.battery_charging_full_rounded,
+                iconColor: const Color(0xFF4CAF50),
+                title: '后台运行与省电白名单',
+                subtitle: '避免锁屏或切到后台时被系统杀进程断音',
+                onTap: () => _showBackgroundKeepAliveGuide(context),
+              ),
             ],
             if (player.isDesktopLyricsSupported) ...[
               SettingsDivider(),
@@ -364,6 +372,126 @@ class PlaybackSettingsSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Future<void> _showBackgroundKeepAliveGuide(BuildContext context) async {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.battery_saver_rounded, color: colorScheme.primary),
+            const SizedBox(width: 8),
+            const Text('后台稳定运行指南'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '为防止系统在锁屏、灭屏或切换到导航/其他应用时杀掉音乐后台，建议进行以下系统设置：',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _buildGuideItem(
+                context,
+                step: '1',
+                title: '电池策略设为「无限制」',
+                desc: '系统设置 -> 应用管理 -> 易格音乐 -> 省电策略/电池优化 -> 设为「无限制 / 不优化」',
+              ),
+              const SizedBox(height: 10),
+              _buildGuideItem(
+                context,
+                step: '2',
+                title: '允许后台运行与自启动',
+                desc: '开启「允许应用后台活动」及「自启动」权限，防止系统清理内存时误杀',
+              ),
+              const SizedBox(height: 10),
+              _buildGuideItem(
+                context,
+                step: '3',
+                title: '多任务界面「加锁」',
+                desc: '在多任务卡片界面长按或下拉本应用，点击「锁图标」，避免一键清理时关闭',
+              ),
+              const SizedBox(height: 10),
+              _buildGuideItem(
+                context,
+                step: '4',
+                title: '授予通知权限',
+                desc: '确保已开启通知权限，系统前台服务将展示媒体通知条，提高保活优先级',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('我知道了'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuideItem(
+    BuildContext context, {
+    required String step,
+    required String title,
+    required String desc,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colorScheme.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            step,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              color: colorScheme.onPrimaryContainer,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                desc,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }

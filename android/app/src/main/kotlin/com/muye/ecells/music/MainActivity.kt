@@ -78,6 +78,7 @@ class MainActivity : AudioServiceActivity() {
     // 自定义下载路径（storage_access channel）的运行时写权限请求结果。
     private var pendingWritePermissionResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor = java.util.concurrent.Executors.newFixedThreadPool(4)
 
     companion object {
         private const val REQUEST_READ_AUDIO = 1001
@@ -320,12 +321,14 @@ class MainActivity : AudioServiceActivity() {
                             result.error("no_permission", "READ_MEDIA_AUDIO permission not granted", null)
                             return@setMethodCallHandler
                         }
-                        runCatching {
-                            queryLocalSongs()
-                        }.onSuccess { songs ->
-                            result.success(songs)
-                        }.onFailure { error ->
-                            result.error("query_failed", error.message, null)
+                        ioExecutor.execute {
+                            runCatching {
+                                queryLocalSongs()
+                            }.onSuccess { songs ->
+                                mainHandler.post { result.success(songs) }
+                            }.onFailure { error ->
+                                mainHandler.post { result.error("query_failed", error.message, null) }
+                            }
                         }
                     }
                     "getAlbumArt" -> {
@@ -335,33 +338,38 @@ class MainActivity : AudioServiceActivity() {
                             result.success(null)
                             return@setMethodCallHandler
                         }
-                        runCatching {
-                            var bytes: ByteArray? = null
-                            if (albumId != null && albumId > 0) {
-                                bytes = getAlbumArtBytes(albumId)
+                        ioExecutor.execute {
+                            runCatching {
+                                var bytes: ByteArray? = null
+                                if (albumId != null && albumId > 0) {
+                                    bytes = getAlbumArtBytes(albumId)
+                                }
+                                if (bytes == null && !filePath.isNullOrEmpty()) {
+                                    bytes = getEmbeddedPicture(filePath)
+                                }
+                                bytes
+                            }.onSuccess { bytes ->
+                                mainHandler.post { result.success(bytes) }
+                            }.onFailure { error ->
+                                mainHandler.post { result.error("album_art_failed", error.message, null) }
                             }
-                            if (bytes == null && !filePath.isNullOrEmpty()) {
-                                bytes = getEmbeddedPicture(filePath)
-                            }
-                            bytes
-                        }.onSuccess { bytes ->
-                            result.success(bytes)
-                        }.onFailure { error ->
-                            result.error("album_art_failed", error.message, null)
                         }
                     }
                     "getEmbeddedPicture" -> {
                         val filePath = call.argument<String>("filePath")
+                        val headers = call.argument<Map<String, String>>("headers")
                         if (filePath.isNullOrEmpty()) {
                             result.success(null)
                             return@setMethodCallHandler
                         }
-                        runCatching {
-                            getEmbeddedPicture(filePath)
-                        }.onSuccess { bytes ->
-                            result.success(bytes)
-                        }.onFailure { error ->
-                            result.error("embedded_picture_failed", error.message, null)
+                        ioExecutor.execute {
+                            runCatching {
+                                getEmbeddedPicture(filePath, headers)
+                            }.onSuccess { bytes ->
+                                mainHandler.post { result.success(bytes) }
+                            }.onFailure { error ->
+                                mainHandler.post { result.error("embedded_picture_failed", error.message, null) }
+                            }
                         }
                     }
                     "getEmbeddedLyrics" -> {
@@ -370,12 +378,14 @@ class MainActivity : AudioServiceActivity() {
                             result.success(null)
                             return@setMethodCallHandler
                         }
-                        runCatching {
-                            getEmbeddedLyrics(filePath)
-                        }.onSuccess { lyrics ->
-                            result.success(lyrics)
-                        }.onFailure { error ->
-                            result.error("lyrics_failed", error.message, null)
+                        ioExecutor.execute {
+                            runCatching {
+                                getEmbeddedLyrics(filePath)
+                            }.onSuccess { lyrics ->
+                                mainHandler.post { result.success(lyrics) }
+                            }.onFailure { error ->
+                                mainHandler.post { result.error("lyrics_failed", error.message, null) }
+                            }
                         }
                     }
                     else -> result.notImplemented()
@@ -1428,11 +1438,13 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun getEmbeddedPicture(filePath: String): ByteArray? {
+    private fun getEmbeddedPicture(filePath: String, headers: Map<String, String>? = null): ByteArray? {
         val retriever = android.media.MediaMetadataRetriever()
         return try {
             if (filePath.startsWith("content://")) {
                 retriever.setDataSource(this, Uri.parse(filePath))
+            } else if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+                retriever.setDataSource(filePath, headers ?: emptyMap())
             } else {
                 retriever.setDataSource(filePath)
             }

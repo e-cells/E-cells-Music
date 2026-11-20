@@ -11,6 +11,7 @@ import '../services/cache_service.dart';
 import '../services/music_api.dart';
 import '../services/network_monitor.dart';
 import '../services/vip_background_task.dart';
+import 'webdav_controller.dart';
 
 class AuthController extends ChangeNotifier {
   AuthController(this._api, this._cacheService) {
@@ -64,6 +65,12 @@ class AuthController extends ChangeNotifier {
   final Set<String> _likedHashes = {};
   final Map<String, int> _hashToFileId = {};
   StreamSubscription<void>? _networkRestoredSub;
+  WebDavController? _webDavController;
+
+  /// 关联 WebDAV 控制器，实现酷狗与 WebDAV 收藏体系的双向打通。
+  void setWebDavController(WebDavController? controller) {
+    _webDavController = controller;
+  }
 
   /// 收藏写操作互斥链：服务端全量同步（清空重建）、单曲点赞增删、
   /// 歌单批量增删对收藏集合的写改统一串行执行，
@@ -80,14 +87,20 @@ class AuthController extends ChangeNotifier {
 
   bool get isLoggedIn => session?.isValid == true;
 
-  bool isLiked(Song song) => _likedHashes.contains(song.hash);
+  bool isLiked(Song song) {
+    if (song.source == SongSource.webdav) {
+      return _webDavController?.isLiked(song) ?? _likedHashes.contains(song.hash);
+    }
+    return _likedHashes.contains(song.hash);
+  }
 
   int get likedCount {
     final playlist = likedPlaylist;
+    final webdavCount = _webDavController?.likedSongs.length ?? 0;
     if (playlist != null && playlist.songCount != null) {
-      return playlist.songCount!;
+      return playlist.songCount! + webdavCount;
     }
-    return _likedHashes.length;
+    return _likedHashes.length + webdavCount;
   }
 
   /// 点赞切换（乐观更新）：
@@ -116,6 +129,15 @@ class AuthController extends ChangeNotifier {
       _likedHashes.add(song.hash);
     }
     notifyListeners();
+
+    // WebDAV 歌曲无酷狗服务端对应记录，在本地及 WebDavController 中管理收藏状态
+    if (song.source == SongSource.webdav) {
+      if (_webDavController != null) {
+        await _webDavController!.toggleLike(song);
+      }
+      await _persistLikedHashes();
+      return;
+    }
 
     // 服务端增删入互斥链，避免被并发的全量同步覆盖。
     final task = _likedMutationLock.then((_) async {
@@ -401,17 +423,35 @@ class AuthController extends ChangeNotifier {
   ) async {
     if (songs.isEmpty) return;
     final target = findUserPlaylist(playlist) ?? playlist;
+
+    // WebDAV 歌曲无酷狗服务端记录，本地直接移除
+    final webDavSongs = songs.where((s) => s.source == SongSource.webdav).toList();
+    final kugouSongs = songs.where((s) => s.source != SongSource.webdav).toList();
+
+    if (webDavSongs.isNotEmpty) {
+      if (_webDavController != null) {
+        await _webDavController!.removeLikedSongs(webDavSongs);
+      }
+      for (final s in webDavSongs) {
+        _likedHashes.remove(s.hash);
+      }
+      await _persistLikedHashes();
+      notifyListeners();
+    }
+
+    if (kugouSongs.isEmpty) return;
+
     final listId = _playlistListId(target);
     if (listId == null) return;
     await _run(() async {
       if (target.isLikedPlaylist) {
-        final missing = songs.any((s) => _resolvePlaylistFileId(s) == null);
+        final missing = kugouSongs.any((s) => _resolvePlaylistFileId(s) == null);
         if (missing) {
           await _syncLikedSongs();
         }
       }
       final fileIds = <int>[];
-      for (final song in songs) {
+      for (final song in kugouSongs) {
         final fid = _resolvePlaylistFileId(song);
         if (fid != null) fileIds.add(fid);
       }
@@ -420,14 +460,14 @@ class AuthController extends ChangeNotifier {
       }
       await _api.removeSongsFromPlaylist(
         listId,
-        songs,
+        kugouSongs,
         fileIds: fileIds,
       );
       playlists = await _loadUserPlaylistsWithCache();
       if (target.isLikedPlaylist) {
         // 收藏集合写改入互斥链，避免与并发的全量同步互相覆盖。
         await _enqueueLikedMutation(() async {
-          for (final song in songs) {
+          for (final song in kugouSongs) {
             _likedHashes.remove(song.hash);
             _hashToFileId.remove(song.hash);
           }
@@ -837,7 +877,18 @@ class AuthController extends ChangeNotifier {
       final playlist = likedPlaylist;
       if (playlist == null) return false;
       final songs = await _api.playlistSongs(playlist.id, fetchAll: true);
+      // 保留所有 WebDAV 歌曲的收藏状态，防止酷狗全量拉取把本地 WebDAV 收藏给冲掉！
+      final webdavHashes = <String>{};
+      if (_webDavController != null) {
+        webdavHashes.addAll(_webDavController!.likedSongs.map((s) => s.hash));
+      }
+      for (final h in _likedHashes) {
+        if (h.startsWith('webdav_')) {
+          webdavHashes.add(h);
+        }
+      }
       _likedHashes.clear();
+      _likedHashes.addAll(webdavHashes);
       _hashToFileId.clear();
       for (final song in songs) {
         _likedHashes.add(song.hash);

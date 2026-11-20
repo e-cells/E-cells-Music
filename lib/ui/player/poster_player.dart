@@ -104,12 +104,46 @@ class _PosterPlayerPageState extends State<PosterPlayerPage>
             },
             child: Hero(
               tag: 'player_cover',
-              child: Artwork(
-                url: widget.song.coverUrl,
-                size: double.infinity,
-                borderRadius: 8,
-                // 播放页海报大图：任何形态都保持 2x/600 解码档。
-                highRes: true,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.40),
+                      blurRadius: 28,
+                      offset: const Offset(0, 14),
+                    ),
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, -2),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    children: [
+                      Artwork(
+                        url: widget.song.coverUrl,
+                        size: double.infinity,
+                        borderRadius: 16,
+                        highRes: true,
+                      ),
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              width: 1.0,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           );

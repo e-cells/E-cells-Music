@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   易格音乐 APK 构建脚本（pwsh 版，与 build_apk.bat 同功能）。
 .DESCRIPTION
@@ -55,15 +55,26 @@ if ($Abi -notin @('arm64', 'arm32')) {
 Set-Location $PSScriptRoot
 
 # 环境：沿用本机已有配置，缺啥再补默认值
-if (-not $env:JAVA_HOME -and (Test-Path 'E:\jdk17\jdk-17.0.12+7')) {
+if (Test-Path 'E:\jdk17\jdk-17.0.2') {
+    $env:JAVA_HOME = 'E:\jdk17\jdk-17.0.2'
+} elseif (Test-Path 'E:\jdk17\jdk-17.0.12+7') {
     $env:JAVA_HOME = 'E:\jdk17\jdk-17.0.12+7'
 }
-if (-not $env:ANDROID_HOME -and (Test-Path 'E:\AIwork\android-sdk')) {
+if (Test-Path 'C:\Users\HULY\AppData\Local\Android\Sdk') {
+    $env:ANDROID_HOME = 'C:\Users\HULY\AppData\Local\Android\Sdk'
+} elseif (Test-Path 'E:\AIwork\android-sdk') {
     $env:ANDROID_HOME = 'E:\AIwork\android-sdk'
 }
+$ndkPath = 'C:\Users\HULY\AppData\Local\Android\Sdk\ndk\28.2.13676358'
+if (Test-Path $ndkPath) {
+    $env:ANDROID_NDK_HOME = $ndkPath
+    $env:NDK_HOME = $ndkPath
+}
 $env:JAVA_TOOL_OPTIONS = '-Dfile.encoding=UTF-8'
+$env:PATH = "$HOME\.cargo\bin;$($env:JAVA_HOME)\bin;$($env:ANDROID_HOME)\platform-tools;$env:PATH"
 
-$flutter = (Get-Command flutter -ErrorAction SilentlyContinue)?.Source
+$cmd = Get-Command flutter -ErrorAction SilentlyContinue
+$flutter = if ($cmd) { $cmd.Source } else { $null }
 if (-not $flutter) {
     $fallback = 'E:\flutter\flutter\bin\flutter.bat'
     if (Test-Path $fallback) { $flutter = $fallback }

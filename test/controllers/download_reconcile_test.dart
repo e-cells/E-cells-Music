@@ -396,7 +396,7 @@ class _FakeDownloadService implements DownloadService {
   }
 
   @override
-  Future<void> deleteFile(String path) async {
+  Future<void> deleteFile(String path, {bool cleanCompanions = true}) async {
     final file = File(path);
     if (file.existsSync()) await file.delete();
   }
@@ -414,6 +414,9 @@ class _FakeApi implements MusicApi {
     // hangTransfers 场景由 service 层挂起；此处立即返回即可
     return PlayUrl(url: 'http://fake/${song.hash}.mp3', hash: song.hash);
   }
+
+  @override
+  Future<List<LyricLine>> lyrics(Song song) async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

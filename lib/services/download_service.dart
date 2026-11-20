@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../models/music_models.dart';
+import 'audio_tagger_service.dart';
 
 /// 下载任务类型。
 enum DownloadTaskKind { download, playCache }
@@ -628,11 +629,14 @@ class DownloadService {
     }
   }
 
-  /// 删除文件（若存在）。
-  Future<void> deleteFile(String path) async {
+  /// 删除文件（若存在），并联动清理同名伴生文件（.lrc, .jpg 等）。
+  Future<void> deleteFile(String path, {bool cleanCompanions = true}) async {
     final file = File(path);
     if (file.existsSync()) {
       await file.delete();
+    }
+    if (cleanCompanions) {
+      await AudioTaggerService.deleteCompanionFiles(path);
     }
   }
 

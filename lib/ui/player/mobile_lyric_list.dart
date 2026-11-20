@@ -451,13 +451,28 @@ class _MobileLyricListState extends State<MobileLyricList>
 
         return Stack(
           children: [
-            Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (_) => _startUserHolding(viewportHeight),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) =>
-                    _handleScrollNotification(notification, viewportHeight),
-                child: ListView.builder(
+            ShaderMask(
+              shaderCallback: (rect) {
+                return const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.black,
+                    Colors.black,
+                    Colors.transparent,
+                  ],
+                  stops: [0.0, 0.08, 0.88, 1.0],
+                ).createShader(rect);
+              },
+              blendMode: BlendMode.dstIn,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) => _startUserHolding(viewportHeight),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) =>
+                      _handleScrollNotification(notification, viewportHeight),
+                  child: ListView.builder(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(),
@@ -600,6 +615,7 @@ class _MobileLyricListState extends State<MobileLyricList>
                       ),
                     );
                   },
+                ),
                 ),
               ),
             ),

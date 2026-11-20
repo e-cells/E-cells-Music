@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/folder_filter.dart';
 import '../models/music_models.dart';
+import '../services/song_cover_service.dart';
 import '../src/rust/api.dart' as rust;
 import '../src/rust/services/local_media.dart' show LocalSongEntry;
 
@@ -19,6 +20,8 @@ class LocalMusicController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _saveCoversDebounce?.cancel();
+    _saveCoversDebounce = null;
     // 扫描在途时销毁控制器：不取消的话，后续扫描事件回调仍会
     // _applyFolderFilter() → notifyListeners()（对已 dispose 的
     // ChangeNotifier，debug 构建抛错）。
@@ -29,6 +32,8 @@ class LocalMusicController extends ChangeNotifier {
 
   static const _channel = MethodChannel('shiyin_music/local_music');
   static const _excludedFoldersKey = 'settings.local_music_excluded_folders';
+  static const _resolvedCoversKey = 'settings.local_music_resolved_covers';
+  Timer? _saveCoversDebounce;
 
   // ---- 桌面（Windows/Linux）扫描根目录 ----
   // Android 走 MediaStore 全盘扫描；桌面没有统一媒体库，用户显式添加
@@ -92,6 +97,7 @@ class LocalMusicController extends ChangeNotifier {
 
   Future<void> _init() async {
     await _loadExcludedFolders();
+    await _loadResolvedCovers();
     if (isDesktopScanSupported) {
       await _loadDesktopRoots();
       if (_desktopRoots.isNotEmpty) {
@@ -232,6 +238,7 @@ class LocalMusicController extends ChangeNotifier {
 
       _rawSongs = list;
       _applyFolderFilter();
+      prefetchCovers(maxCount: 40);
     } catch (e) {
       debugPrint('Error scanning local music: $e');
     }
@@ -276,6 +283,47 @@ class LocalMusicController extends ChangeNotifier {
 
   final Map<String, String> _resolvedCovers = {};
 
+  Future<void> _loadResolvedCovers() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_resolvedCoversKey);
+      if (raw != null && raw.isNotEmpty) {
+        final map = jsonDecode(raw) as Map<String, dynamic>;
+        for (final entry in map.entries) {
+          if (entry.value is String) {
+            _resolvedCovers[entry.key] = entry.value as String;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[LocalMusic] 加载已解析封面缓存异常: $e');
+    }
+  }
+
+  void _scheduleSaveResolvedCovers() {
+    _saveCoversDebounce?.cancel();
+    _saveCoversDebounce = Timer(const Duration(milliseconds: 800), () async {
+      _saveCoversDebounce = null;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_resolvedCoversKey, jsonEncode(_resolvedCovers));
+      } catch (e) {
+        debugPrint('[LocalMusic] 持久化已解析封面缓存异常: $e');
+      }
+    });
+  }
+
+  /// 异步平滑预热解析本地歌曲封面（优先内嵌，无内嵌联网搜索，支持缓存）。
+  void prefetchCovers({int maxCount = 40}) {
+    final targets = _songs
+        .where((s) => s.coverUrl == null || s.coverUrl!.isEmpty)
+        .take(maxCount)
+        .toList();
+    if (targets.isNotEmpty) {
+      SongCoverService.instance.resolveBatch(targets);
+    }
+  }
+
   /// 查询某首本地歌曲已解析出的封面路径（内嵌缓存或网络匹配）。
   String? getResolvedCover(String songId) => _resolvedCovers[songId];
 
@@ -283,6 +331,7 @@ class LocalMusicController extends ChangeNotifier {
   void updateSongCover(String songId, String coverUrl) {
     if (coverUrl.isEmpty) return;
     _resolvedCovers[songId] = coverUrl;
+    _scheduleSaveResolvedCovers();
     var changed = false;
     final updated = <Song>[];
     for (final s in _rawSongs) {

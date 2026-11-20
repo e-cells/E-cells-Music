@@ -9,6 +9,7 @@ import '../../controllers/mv_player_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../controllers/local_music_controller.dart';
+import '../../controllers/webdav_controller.dart';
 import '../../services/cache_service.dart';
 import '../../services/music_api.dart';
 import '../widgets/artwork.dart';
@@ -38,6 +39,7 @@ class AppShell extends StatefulWidget {
     required this.downloads,
     required this.theme,
     required this.localMusic,
+    this.webDavController,
   });
 
   final MusicApi api;
@@ -47,6 +49,7 @@ class AppShell extends StatefulWidget {
   final DownloadController downloads;
   final ThemeController theme;
   final LocalMusicController localMusic;
+  final WebDavController? webDavController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -223,6 +226,7 @@ class _AppShellState extends State<AppShell> {
                             downloads: widget.downloads,
                             theme: widget.theme,
                             localMusic: widget.localMusic,
+                            webDavController: widget.webDavController,
                           );
 
                           final pages = [homePage, libraryPage];
@@ -254,8 +258,10 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    // Original Portrait Layout
-    final useTouchSidebar = AdaptiveLayout.isTouchSidebarWidth(size.width);
+    // Original Portrait / Tablet / Compact Landscape Layout
+    final isLandscapeNoCar = isLandscape && !widget.theme.carModeEnabled;
+    final useTouchSidebar = isLandscapeNoCar || AdaptiveLayout.isTouchSidebarWidth(size.width);
+    final isCompactSidebar = isLandscapeNoCar && size.width < AdaptiveLayout.kTouchSidebarStartWidth;
     final portraitIndex = _getPortraitIndex();
 
     final homePage = HomePage(
@@ -288,6 +294,7 @@ class _AppShellState extends State<AppShell> {
       downloads: widget.downloads,
       theme: widget.theme,
       localMusic: widget.localMusic,
+      webDavController: widget.webDavController,
     );
 
     final pages = [homePage, libraryPage];
@@ -305,6 +312,7 @@ class _AppShellState extends State<AppShell> {
       mainContent = Row(
         children: [
           TouchSidebar(
+            compact: isCompactSidebar,
             items: const [
               TouchSidebarItem(
                 icon: Icons.explore_outlined,
@@ -446,7 +454,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           const SizedBox(width: 24),
-          // Choice Chip Tabs
+          // 座舱流线胶囊 Tabs：大触控区、高辨识度与微光反馈
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -454,15 +462,13 @@ class _AppShellState extends State<AppShell> {
                 children: [
                   for (final entry in tabs.indexed)
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                      ), // Increased from 6
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: ChoiceChip(
                         showCheckmark: false,
                         label: Text(
                           entry.$2,
                           style: TextStyle(
-                            fontSize: 17, // Increased from default
+                            fontSize: 17,
                             fontWeight: _index == entry.$1
                                 ? FontWeight.w900
                                 : FontWeight.w600,
@@ -471,7 +477,6 @@ class _AppShellState extends State<AppShell> {
                         selected: _index == entry.$1,
                         onSelected: (selected) {
                           if (selected) {
-                            // 切到其它页面：只切换、保持各页滚动位置，不刷新。
                             setState(() {
                               _index = entry.$1;
                               if (entry.$1 >= 1 && entry.$1 <= 3) {
@@ -479,28 +484,36 @@ class _AppShellState extends State<AppShell> {
                               }
                             });
                           } else {
-                            // 点中当前页面：回顶并刷新，不切换页面。
                             _handleCarTabReselect(entry.$1);
                           }
                         },
                         selectedColor: colorScheme.primary.withValues(
-                          alpha: 0.18,
+                          alpha: isDark ? 0.22 : 0.16,
                         ),
                         labelStyle: TextStyle(
                           color: _index == entry.$1
                               ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.85)
+                                  : colorScheme.onSurfaceVariant),
                         ),
-                        backgroundColor: Colors.transparent,
-                        side: BorderSide.none,
+                        backgroundColor: isDark
+                            ? Colors.white.withValues(alpha: 0.04)
+                            : Colors.black.withValues(alpha: 0.03),
+                        side: BorderSide(
+                          color: _index == entry.$1
+                              ? colorScheme.primary.withValues(alpha: 0.45)
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : Colors.black.withValues(alpha: 0.04)),
+                          width: 1.2,
+                        ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
+                          horizontal: 18,
                           vertical: 10,
-                        ), // Added explicit padding
+                        ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            12,
-                          ), // Added explicit shape for larger tap area
+                          borderRadius: BorderRadius.circular(16),
                         ),
                       ),
                     ),
@@ -592,20 +605,26 @@ class _FloatingBottomBarState extends State<_FloatingBottomBar> {
           height: 62,
           constraints: const BoxConstraints(maxWidth: 380),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E2433) : Colors.white,
+            color: isDark ? const Color(0xFF181C26) : Colors.white,
             borderRadius: BorderRadius.circular(32),
             border: Border.all(
               color: isDark
-                  ? Colors.white.withValues(alpha: .12)
-                  : colorScheme.outlineVariant.withValues(alpha: .5),
-              width: 1,
+                  ? Colors.white.withValues(alpha: .14)
+                  : colorScheme.outlineVariant.withValues(alpha: .6),
+              width: 1.1,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? .28 : .12),
-                blurRadius: 18,
+                color: Colors.black.withValues(alpha: isDark ? .38 : .10),
+                blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
+              if (isDark)
+                BoxShadow(
+                  color: colorScheme.primary.withValues(alpha: .04),
+                  blurRadius: 10,
+                  offset: const Offset(0, -1),
+                ),
             ],
           ),
           child: Row(
@@ -705,6 +724,7 @@ class CenterDisc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: () => _openPlayer(context),
       onLongPress: () {
@@ -733,7 +753,8 @@ class CenterDisc extends StatelessWidget {
                 height: 52,
                 child: CircularProgressIndicator(
                   value: hasSong ? progress : 0,
-                  strokeWidth: 2.5,
+                  strokeWidth: 2.8,
+                  strokeCap: StrokeCap.round,
                   backgroundColor:
                       colorScheme.outlineVariant.withValues(alpha: .35),
                   valueColor:
@@ -756,11 +777,18 @@ class CenterDisc extends StatelessWidget {
                   height: 42,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: .9), width: 1.5),
+                    border: Border.all(
+                      color: hasSong && player.isPlaying
+                          ? colorScheme.primary.withValues(alpha: .85)
+                          : (isDark ? Colors.white.withValues(alpha: .7) : Colors.white),
+                      width: 1.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: .15),
-                        blurRadius: 6,
+                        color: hasSong && player.isPlaying
+                            ? colorScheme.primary.withValues(alpha: .3)
+                            : Colors.black.withValues(alpha: .2),
+                        blurRadius: hasSong && player.isPlaying ? 8 : 5,
                         offset: const Offset(0, 2),
                       ),
                     ],

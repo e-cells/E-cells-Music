@@ -7,6 +7,7 @@ import 'desktop_anchored_menu.dart';
 Future<AudioQuality?> showAudioQualitySheet({
   required BuildContext context,
   required AudioQuality selected,
+  AudioQuality? actualQuality,
   String title = '选择音质',
   String? subtitle,
   Offset? anchor,
@@ -161,7 +162,21 @@ Future<AudioQuality?> showAudioQualitySheet({
                         onTap: () => Navigator.of(sheetContext).pop(quality),
                         leading: Icon(_iconForQuality(quality)),
                         title: Text(quality.label),
-                        subtitle: Text(quality.badge),
+                        subtitle: Text(
+                          (actualQuality != null &&
+                                  actualQuality != selected &&
+                                  actualQuality == quality)
+                              ? '${quality.badge} · 当前降级播放中'
+                              : quality.badge,
+                          style: (actualQuality != null &&
+                                  actualQuality != selected &&
+                                  actualQuality == quality)
+                              ? TextStyle(
+                                  color: colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                )
+                              : null,
+                        ),
                         trailing: selected == quality
                             ? Icon(
                                 Icons.check_rounded,

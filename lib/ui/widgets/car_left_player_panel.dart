@@ -97,7 +97,17 @@ class CarLeftPlayerPanel extends StatelessWidget {
             panelPadding,
             sysPadding.bottom + verticalPadding,
           ),
-          color: colorScheme.surfaceContainer,
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.35 : 0.6),
+                colorScheme.surfaceContainer,
+              ],
+            ),
+          ),
           child: ClipRect(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,15 +171,23 @@ class CarLeftPlayerPanel extends StatelessWidget {
                                     fontSize: 18,
                                   ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
+                            const SizedBox(height: 5),
+                            Row(
+                              children: [
+                                _buildBadgePill(context, song, player, colorScheme, isDark),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    song.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                   ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -265,8 +283,8 @@ class CarLeftPlayerPanel extends StatelessWidget {
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: colorScheme.primary.withValues(alpha: .35),
-                              blurRadius: 12,
+                              color: colorScheme.primary.withValues(alpha: isDark ? .48 : .32),
+                              blurRadius: 16,
                               offset: const Offset(0, 4),
                             ),
                           ],
@@ -490,6 +508,50 @@ class CarLeftPlayerPanel extends StatelessWidget {
     );
   }
 
+  Widget _buildBadgePill(
+    BuildContext context,
+    Song song,
+    PlayerController player,
+    ColorScheme colorScheme,
+    bool isDark,
+  ) {
+    bool isFallback = false;
+    try {
+      isFallback = player.isWebDavFallback;
+    } catch (_) {}
+    final isWebDav = isFallback || song.source == SongSource.webdav;
+    final String label;
+    if (isWebDav) {
+      label = isFallback ? 'WebDAV替补' : 'WebDAV';
+    } else {
+      label = switch (player.audioQuality) {
+        AudioQuality.lossless => 'Hi-Res无损',
+        AudioQuality.high => 'HQ超清',
+        AudioQuality.standard => '标准',
+      };
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: colorScheme.primary.withValues(alpha: isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(
+          color: colorScheme.primary.withValues(alpha: isDark ? 0.40 : 0.25),
+          width: 0.8,
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: colorScheme.primary,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+
   static String _formatDuration(Duration d) {
     if (d == Duration.zero) return '00:00';
     final minutes = d.inMinutes.toString().padLeft(2, '0');
@@ -528,12 +590,12 @@ class _CarProgressBar extends StatelessWidget {
           children: [
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
+                trackHeight: 4,
                 thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 5,
+                  enabledThumbRadius: 7,
                 ),
                 overlayShape: const RoundSliderOverlayShape(
-                  overlayRadius: 10,
+                  overlayRadius: 14,
                 ),
                 activeTrackColor: colorScheme.primary,
                 inactiveTrackColor: isDark

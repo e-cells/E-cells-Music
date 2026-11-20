@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
-import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../desktop/desktop_window_controls.dart';
 import '../form_factor.dart';
@@ -301,10 +300,8 @@ class _PlayerBodyState extends State<_PlayerBody>
     }
     final landscape = size.width > size.height;
     _syncSystemUi(landscape);
-    // PC 桌面端（宽屏）与开启车机模式的横屏场景，均采用双拼分栏大屏布局（左侧封面/操作，右侧全高度歌词面板）
-    final useSplitLayout =
-        isDesktopFormFactor ||
-        (landscape && ThemeController.instance.carModeEnabled);
+    // PC 桌面端（宽屏）与所有横屏场景（车机、平板、手机横屏），统一采用双拼分栏大屏布局（左侧封面/唱片，右侧歌词/控制面板）
+    final useSplitLayout = isDesktopFormFactor || landscape;
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{

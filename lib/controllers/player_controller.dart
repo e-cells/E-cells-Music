@@ -33,12 +33,14 @@ import '../services/music_audio_handler.dart';
 import '../services/network_monitor.dart';
 import '../services/playback_history_service.dart';
 import '../services/playback_stats_service.dart';
+import '../services/song_cover_service.dart';
 import '../services/super_lyric_service.dart';
 import '../services/vip_background_task.dart';
 import '../ui/form_factor.dart';
 import '../ui/widgets/toast.dart';
 import 'download_controller.dart';
 import 'local_music_controller.dart';
+import 'webdav_controller.dart';
 import 'player_logic.dart';
 import 'shuffle_queue.dart';
 
@@ -510,6 +512,9 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   /// 本地音乐控制器（由 main.dart 在创建后注入，用于读取内嵌歌词等）。
   LocalMusicController? localMusic;
 
+  /// WebDAV 音源控制器（由 main.dart 在创建后注入，用于 WebDAV 播放与替补下架音乐）。
+  WebDavController? webDavController;
+
   /// VIP 领取任务（由 main.dart 在创建后注入，用于播放时按需领取 VIP）。
   VipBackgroundTask? vipClaim;
 
@@ -620,6 +625,9 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   final Map<String, int> _lyricOffsets = <String, int>{};
 
   Song? currentSong;
+
+  /// 当前播放的歌曲是否为 WebDAV 智能替补音源（应对酷狗下架）。
+  bool isWebDavFallback = false;
   List<Song> queue = const [];
   List<LyricLine> lyrics = const [];
   PlaybackMode playbackMode = PlaybackMode.playlistLoop;
@@ -701,6 +709,10 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   /// （仅手机/平板形态展示，PC 与车机隐藏）。
   bool lyricPageSkipButtonsEnabled = false;
   AudioQuality audioQuality = AudioQuality.standard;
+
+  /// 当前正在播放的实际音质（若触发了智能音质降级，可能低于用户设置的 [audioQuality]）。
+  AudioQuality get actualAudioQuality => _actualAudioQuality ?? audioQuality;
+  AudioQuality? _actualAudioQuality;
 
   /// 是否开启音质智能切换（播放失败时自动降级重试）。
   bool smartQualityEnabled = false;

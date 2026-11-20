@@ -33,51 +33,77 @@ mixin _PlayerLyrics on _PlayerControllerBase {
     final cache = cacheService;
     final cacheKey = 'cache_lyric_${song.hash}';
 
-    if (song.source == SongSource.local) {
-      // 1. 优先尝试同名 .lrc 文件
-      try {
-        final songFile = File(song.id);
-        final dotIndex = songFile.path.lastIndexOf('.');
-        final lrcPath =
-            '${dotIndex != -1 ? songFile.path.substring(0, dotIndex) : songFile.path}.lrc';
-        final file = File(lrcPath);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          String content;
-          try {
-            content = utf8.decode(bytes);
-          } catch (_) {
-            content = utf8.decode(bytes, allowMalformed: true);
+    if (song.source == SongSource.local || song.source == SongSource.webdav) {
+      // 1. 本地音频：优先尝试同名 .lrc 文件
+      if (song.source == SongSource.local) {
+        try {
+          final songFile = File(song.id);
+          final dotIndex = songFile.path.lastIndexOf('.');
+          final lrcPath =
+              '${dotIndex != -1 ? songFile.path.substring(0, dotIndex) : songFile.path}.lrc';
+          final file = File(lrcPath);
+          if (await file.exists()) {
+            final bytes = await file.readAsBytes();
+            String content;
+            try {
+              content = utf8.decode(bytes);
+            } catch (_) {
+              content = utf8.decode(bytes, allowMalformed: true);
+            }
+            final lines = parseLyrics(content);
+            if (currentSong?.hash == song.hash) {
+              lyrics = lines;
+              notifyListeners();
+              _syncDesktopLyrics();
+            }
+            return;
           }
-          final lines = parseLyrics(content);
-          if (currentSong?.hash == song.hash) {
-            lyrics = lines;
-            notifyListeners();
-            _syncDesktopLyrics();
-          }
-          return;
+        } catch (e) {
+          debugPrint('Failed to load local .lrc lyrics: $e');
         }
-      } catch (e) {
-        debugPrint('Failed to load local .lrc lyrics: $e');
+
+        // 2. 尝试从音频文件内嵌元数据读取歌词
+        try {
+          final embedded = await localMusic?.getEmbeddedLyrics(song.id);
+          if (embedded != null && embedded.isNotEmpty) {
+            final lines = parseLyrics(embedded);
+            if (currentSong?.hash == song.hash) {
+              lyrics = lines;
+              notifyListeners();
+              _syncDesktopLyrics();
+            }
+            return;
+          }
+        } catch (e) {
+          debugPrint('Failed to load embedded lyrics: $e');
+        }
       }
 
-      // 2. 尝试从音频文件内嵌元数据读取歌词
-      try {
-        final embedded = await localMusic?.getEmbeddedLyrics(song.id);
-        if (embedded != null && embedded.isNotEmpty) {
-          final lines = parseLyrics(embedded);
-          if (currentSong?.hash == song.hash) {
-            lyrics = lines;
-            notifyListeners();
-            _syncDesktopLyrics();
+      // 2.5 WebDAV 歌曲：优先尝试网盘同目录下的同名 .lrc 歌词文件
+      if (song.source == SongSource.webdav &&
+          webDavController != null &&
+          webDavController!.isConfigured) {
+        try {
+          final dotIndex = song.id.lastIndexOf('.');
+          final lrcPath =
+              '${dotIndex != -1 ? song.id.substring(0, dotIndex) : song.id}.lrc';
+          final lrcText = await webDavController!.getTextFile(lrcPath);
+          if (lrcText != null && lrcText.trim().isNotEmpty) {
+            final lines = parseLyrics(lrcText);
+            if (lines.isNotEmpty && currentSong?.hash == song.hash) {
+              lyrics = lines;
+              notifyListeners();
+              _syncDesktopLyrics();
+              debugPrint('[WebDAV] 成功加载同名 .lrc 歌词: $lrcPath');
+              return;
+            }
           }
-          return;
+        } catch (e) {
+          debugPrint('[WebDAV] 获取同名 .lrc 失败，降级为联网匹配: $e');
         }
-      } catch (e) {
-        debugPrint('Failed to load embedded lyrics: $e');
       }
 
-      // 3. 本地 .lrc 与内嵌歌词均不存在时：联网匹配歌词！
+      // 3. 本地无歌词或 WebDAV 无同名 .lrc 时：联网匹配歌词！
       // 3.1 先查本地歌词缓存
       final localLyricCacheKey = 'cache_lyric_local_${song.hash}';
       if (cache != null) {

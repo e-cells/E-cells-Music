@@ -150,6 +150,15 @@ class _SongInfoSheetState extends State<_SongInfoSheet> {
     );
   }
 
+  bool get _isFallback {
+    try {
+      return widget.player.isWebDavFallback &&
+          widget.player.currentSong?.hash == widget.song.hash;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -162,6 +171,7 @@ class _SongInfoSheetState extends State<_SongInfoSheet> {
     final hasAlbum = song.albumId?.isNotEmpty == true;
     final publishYear = _publishYear;
     final intro = _album?.intro?.trim();
+    final isFallback = _isFallback;
 
     return SafeArea(
       child: Padding(
@@ -219,6 +229,30 @@ class _SongInfoSheetState extends State<_SongInfoSheet> {
                 label: '时长',
                 value: formatDuration(song.duration),
               ),
+              if (song.source == SongSource.local ||
+                  song.source == SongSource.webdav ||
+                  isFallback) ...[
+                _InfoRow(
+                  icon: const Icon(Icons.cloud_done_outlined),
+                  label: '音源',
+                  value: isFallback
+                      ? 'WebDAV 智能替补 (酷狗已下架)'
+                      : song.source == SongSource.webdav
+                      ? 'WebDAV 自建网盘'
+                      : '本地音频',
+                ),
+                if (song.id.contains('.'))
+                  _InfoRow(
+                    icon: const Icon(Icons.audio_file_outlined),
+                    label: '格式',
+                    value: song.id.split('.').last.toUpperCase(),
+                  ),
+                _InfoRow(
+                  icon: const Icon(Icons.folder_open_outlined),
+                  label: '路径',
+                  value: song.id,
+                ),
+              ],
               // 专辑简介（album_detail 顺带，有才展示）。
               if (intro != null && intro.isNotEmpty) ...[
                 const SizedBox(height: 8),

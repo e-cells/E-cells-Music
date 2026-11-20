@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
 import 'model_parsing.dart';
 
 enum AudioQuality {
@@ -31,6 +34,9 @@ enum SongSource {
 
   /// 本地音乐
   local,
+
+  /// WebDAV 音源
+  webdav,
 }
 
 class Song {
@@ -70,6 +76,9 @@ class Song {
 
   /// 歌曲来源平台。
   final SongSource source;
+
+  /// 是否属于酷狗下架/无音频源歌曲（hash 为合成占位符）
+  bool get isKugouUnavailable => hash.startsWith('unavail_');
 
   Song copyWith({
     String? id,
@@ -255,9 +264,16 @@ class Song {
   }
 
   factory Song.fromPlaylist(Map<String, dynamic> json) {
-    final artists = parseArtists(json);
+    final rawFallbackArtist = asString(json['author_name']) ??
+        asString(json['singername']) ??
+        asString(json['singer_name']) ??
+        asString(json['authorName']) ??
+        asString(json['singerName']);
+    final artists = parseArtists(json, fallbackName: rawFallbackArtist);
     final artist = artists.map((artist) => artist.name).join(' / ');
-    final resolvedArtist = artist.isNotEmpty ? artist : '未知艺人';
+    final resolvedArtist = artist.isNotEmpty
+        ? artist
+        : (rawFallbackArtist?.isNotEmpty == true ? rawFallbackArtist! : '未知艺人');
     final albumInfo = json['albuminfo'];
     final albumMap = albumInfo is Map<String, dynamic> ? albumInfo : null;
     final hash =
@@ -275,12 +291,21 @@ class Song {
       artists: artists,
     );
 
+    final rawId = asString(json['fileid']) ??
+        asString(json['mixsongid']) ??
+        asString(json['audio_id']);
+    // 若原 hash 为空（酷狗版权下架/无音频），生成稳定的合成 hash，防止歌曲被过滤丢失且可用于 WebDAV 替补
+    final effectiveHash = hash.isNotEmpty
+        ? hash
+        : 'unavail_${rawId ?? md5.convert(utf8.encode('$cleanedTitle-$resolvedArtist')).toString()}';
+    final effectiveId = rawId ?? effectiveHash;
+
     return Song(
-      id: asString(json['fileid']) ?? asString(json['mixsongid']) ?? hash,
+      id: effectiveId,
       title: cleanedTitle,
       rawTitle: rawTitle,
       artist: resolvedArtist,
-      hash: hash,
+      hash: effectiveHash,
       albumId:
           asString(json['album_id']) ??
           asString(albumMap?['album_id']) ??
@@ -443,16 +468,21 @@ class Song {
       artists: artists,
     );
 
+    final albumHash = asString(audioInfo['hash']) ?? '';
+    final albumRawId = asString(base['album_id']) ?? asString(json['id']);
+    final effectiveAlbumHash = albumHash.isNotEmpty
+        ? albumHash
+        : 'unavail_${albumRawId ?? md5.convert(utf8.encode('$cleanedTitle-$resolvedArtist')).toString()}';
+    final effectiveAlbumId = albumHash.isNotEmpty
+        ? albumHash
+        : (albumRawId ?? effectiveAlbumHash);
+
     return Song(
-      id:
-          asString(audioInfo['hash']) ??
-          asString(base['album_id']) ??
-          asString(json['id']) ??
-          '',
+      id: effectiveAlbumId,
       title: cleanedTitle,
       rawTitle: rawTitle,
       artist: resolvedArtist,
-      hash: asString(audioInfo['hash']) ?? '',
+      hash: effectiveAlbumHash,
       albumId: asString(base['album_id']),
       albumAudioId: asString(audioInfo['hash']) ?? asString(json['id']),
       albumName: asString(albumInfo['album_name']),

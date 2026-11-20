@@ -153,19 +153,7 @@ class _AppSongRowState extends State<AppSongRow> {
                                   ),
                             ),
                             const SizedBox(height: 2),
-                            Text(
-                              widget.subtitle ?? song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: active
-                                        ? activeColor.withValues(alpha: .72)
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
+                            _buildSongSubtitle(context, colorScheme, active, activeColor),
                           ],
                         ),
                       ),
@@ -181,6 +169,133 @@ class _AppSongRowState extends State<AppSongRow> {
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildSongSubtitle(
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool active,
+    Color activeColor,
+  ) {
+    final song = widget.song;
+    final isUnavailable = song.isKugouUnavailable;
+    bool hasWebDavMatch = false;
+    try {
+      if (isUnavailable && widget.player.webDavController != null) {
+        hasWebDavMatch = widget.player.webDavController!.hasMatchingSong(song);
+      }
+    } catch (_) {}
+
+    final baseStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: active
+              ? activeColor.withValues(alpha: .72)
+              : colorScheme.onSurfaceVariant,
+        );
+
+    if (isUnavailable) {
+      if (hasWebDavMatch) {
+        return Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                'WebDAV',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.primary,
+                  height: 1.2,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                '${song.artist} · 已连接云盘音源',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: baseStyle,
+              ),
+            ),
+          ],
+        );
+      } else {
+        return Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: colorScheme.error.withValues(alpha: .15),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                '酷狗下架',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.error,
+                  height: 1.2,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                '${song.artist} · 未存入WebDAV',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: baseStyle?.copyWith(
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: .6),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+    }
+
+    if (song.source == SongSource.webdav) {
+      return Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
+            margin: const EdgeInsets.only(right: 6),
+            decoration: BoxDecoration(
+              color: colorScheme.tertiary.withValues(alpha: .15),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text(
+              'WebDAV',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.tertiary,
+                height: 1.2,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              widget.subtitle ?? song.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: baseStyle,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Text(
+      widget.subtitle ?? song.artist,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: baseStyle,
     );
   }
 }

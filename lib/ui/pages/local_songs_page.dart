@@ -35,6 +35,11 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.localMusic.prefetchCovers();
+      }
+    });
   }
 
   @override

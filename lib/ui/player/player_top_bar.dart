@@ -143,13 +143,55 @@ class TopBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      MarqueeText.text(
-                        song.title,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                            ),
+                      Builder(
+                        builder: (context) {
+                          bool isFallback = false;
+                          try {
+                            isFallback = player.isWebDavFallback;
+                          } catch (_) {}
+                          final isWebDav = isFallback || song.source == SongSource.webdav;
+                          if (!isWebDav) {
+                            return MarqueeText.text(
+                              song.title,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: MarqueeText.text(
+                                  song.title,
+                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .22),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  isFallback ? 'WebDAV替补' : 'WebDAV',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       Text(
                         song.artist,

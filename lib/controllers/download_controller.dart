@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/music_models.dart';
+import '../services/audio_tagger_service.dart';
 import '../services/desktop_system_integration.dart';
 import '../services/download_service.dart';
 import '../services/music_api.dart';
@@ -103,6 +104,7 @@ class DownloadController extends ChangeNotifier {
 
   final DownloadService _service;
   final MusicApi _api;
+  final AudioTaggerService _tagger = const AudioTaggerService();
 
   static const _downloadsIndexKey = 'shiyin_downloads_index';
   static const _playCacheIndexKey = 'shiyin_play_cache_index';
@@ -607,6 +609,8 @@ class DownloadController extends ChangeNotifier {
         debugPrint('[易格][download] 代际过期，丢弃传输结果: ${song.title}');
         return;
       }
+      // 自动注入内嵌封面艺术与歌词，并生成同名 .lrc 与 .jpg 伴生文件（第三方播放器/车机双重保障）
+      await _enrichMetadataAndCompanionFiles(song, path);
       _downloads[hash] = DownloadEntry(
         song: song,
         quality: quality,
@@ -678,6 +682,111 @@ class DownloadController extends ChangeNotifier {
         failed: failed,
       ),
     );
+  }
+
+  // ===== 封面艺术与歌词元数据注入 =====
+
+  /// 为已下载的指定歌曲补全内嵌封面艺术、歌词及伴生文件（同名 .lrc / .jpg）。
+  Future<bool> enrichDownloadMetadata(Song song) async {
+    final entry = _downloads[song.hash];
+    final path = entry?.filePath;
+    if (path == null || path.isEmpty || !File(path).existsSync()) {
+      return false;
+    }
+    return await _enrichMetadataAndCompanionFiles(song, path);
+  }
+
+  /// 批量为所有已下载歌曲补齐内嵌封面艺术、歌词及伴生文件。
+  ///
+  /// [onProgress] 回调 `(已处理数, 总数)`。返回成功补全的歌曲数量。
+  Future<int> enrichAllDownloadedMetadata({
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final downloaded = downloadedSongs;
+    var count = 0;
+    for (var i = 0; i < downloaded.length; i++) {
+      if (_disposed) break;
+      final song = downloaded[i];
+      final ok = await enrichDownloadMetadata(song);
+      if (ok) count++;
+      onProgress?.call(i + 1, downloaded.length);
+    }
+    return count;
+  }
+
+  /// 异步拉取封面与歌词，并将内嵌标签与伴生文件 (.lrc, .jpg) 注入已下载音频。
+  /// 容错保证：任何网络拉取异常均被内部安全捕获，绝不抛出破坏主下载流程。
+  Future<bool> _enrichMetadataAndCompanionFiles(
+    Song song,
+    String audioPath,
+  ) async {
+    try {
+      Uint8List? coverBytes;
+      List<LyricLine>? lyrics;
+
+      final futures = <Future<void>>[];
+
+      // 1. 封面抓取
+      if (song.coverUrl != null && song.coverUrl!.trim().isNotEmpty) {
+        futures.add(() async {
+          coverBytes = await _fetchCoverBytes(song.coverUrl!.trim());
+        }());
+      }
+
+      // 2. 歌词抓取
+      futures.add(() async {
+        try {
+          final res = await _api.lyrics(song);
+          if (res.isNotEmpty) {
+            lyrics = res;
+          }
+        } catch (e) {
+          debugPrint('[DownloadController] 获取歌词失败: $e');
+        }
+      }());
+
+      await Future.wait(futures).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          debugPrint('[DownloadController] 拉取封面/歌词超时，继续写入已有元数据');
+          return const [];
+        },
+      );
+
+      return await _tagger.embedMetadataAndCompanionFiles(
+        audioPath: audioPath,
+        song: song,
+        coverBytes: coverBytes,
+        lyrics: lyrics,
+      );
+    } catch (e) {
+      debugPrint('[DownloadController] 元数据注入过程发生非致命异常: $e');
+      return false;
+    }
+  }
+
+  /// 抓取封面图片字节流，携带标准移动端 User-Agent，避免网易云/酷狗 CDN 403 拦截。
+  Future<Uint8List?> _fetchCoverBytes(String url) async {
+    try {
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: const {
+          'User-Agent':
+              'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        },
+      ));
+      final response = await dio.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      if (response.statusCode == 200 && response.data != null) {
+        return Uint8List.fromList(response.data!);
+      }
+    } catch (e) {
+      debugPrint('[DownloadController] 抓取封面图片失败: $url, error: $e');
+    }
+    return null;
   }
 
   /// 移除一条失败记录（从失败列表清除）。

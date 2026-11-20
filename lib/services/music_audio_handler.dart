@@ -42,11 +42,17 @@ bool _isNeteaseHost(Uri uri) {
 /// 让旧 load 的请求吃到新歌字节（时长/元数据与实际音频不一致，甚至
 /// 标题 A 播出 B 的声音）。按 seq 隔离后每个请求拿到的是它自己的目标。
 class _ProxyRoute {
-  _ProxyRoute({this.url, this.localPath})
-      : assert((url != null) != (localPath != null), 'url 与 localPath 二选一');
+  _ProxyRoute({
+    this.url,
+    this.localPath,
+    this.headers,
+    this.allowSelfSignedCert = false,
+  }) : assert((url != null) != (localPath != null), 'url 与 localPath 二选一');
 
   final String? url;
   final String? localPath;
+  final Map<String, String>? headers;
+  final bool allowSelfSignedCert;
 }
 
 /// 车机与手机通知渠道解析（车机使用专属静默渠道防弹窗，手机使用标准媒体渠道支持灵动岛与锁屏控制）。
@@ -300,6 +306,21 @@ class MusicAudioHandler extends BaseAudioHandler
     required String url,
     required List<Song> queueSongs,
     required int queueIndex,
+  }) =>
+      loadSongWithHeaders(
+        song: song,
+        url: url,
+        queueSongs: queueSongs,
+        queueIndex: queueIndex,
+      );
+
+  Future<void> loadSongWithHeaders({
+    required Song song,
+    required String url,
+    required List<Song> queueSongs,
+    required int queueIndex,
+    Map<String, String>? headers,
+    bool allowSelfSignedCert = false,
   }) async {
     _hasLoadedMedia = true;
     _queueIndex = queueIndex < 0 ? 0 : queueIndex;
@@ -313,7 +334,11 @@ class MusicAudioHandler extends BaseAudioHandler
 
     // 本地文件与远端 URL 统一经代理（Range/UA 处理一致），
     // 路由按 seq 注册见 [_loadViaProxy]。
-    await _loadViaProxy(url);
+    await _loadViaProxy(
+      url,
+      headers: headers,
+      allowSelfSignedCert: allowSelfSignedCert,
+    );
   }
 
   Future<void> _ensureProxy() async {
@@ -362,11 +387,19 @@ class MusicAudioHandler extends BaseAudioHandler
       return;
     }
     final client = HttpClient();
+    if (route.allowSelfSignedCert) {
+      client.badCertificateCallback = (cert, host, port) => true;
+    }
     try {
       client.connectionTimeout = const Duration(seconds: 10);
       final targetUri = Uri.parse(target);
       final upstream = await client.openUrl(req.method, targetUri);
       upstream.headers.set(HttpHeaders.userAgentHeader, _kgUserAgent);
+      if (route.headers != null) {
+        route.headers!.forEach((name, value) {
+          upstream.headers.set(name, value);
+        });
+      }
       // 网易云外链（music.163.com / *.music.126.net）校验 Referer：
       // 只带 UA 不带 Referer 时部分 CDN 节点直接 403。酷狗 CDN 不吃
       // Referer，保持原样不动。
@@ -515,11 +548,19 @@ class MusicAudioHandler extends BaseAudioHandler
     }
   }
 
-  Future<void> _loadViaProxy(String url) async {
+  Future<void> _loadViaProxy(
+    String url, {
+    Map<String, String>? headers,
+    bool allowSelfSignedCert = false,
+  }) async {
     await _ensureProxy();
     final seq = ++_loadSeq;
     _proxyRoutes[seq] = url.startsWith('http://') || url.startsWith('https://')
-        ? _ProxyRoute(url: url)
+        ? _ProxyRoute(
+            url: url,
+            headers: headers,
+            allowSelfSignedCert: allowSelfSignedCert,
+          )
         : _ProxyRoute(localPath: url);
     // 只保留最近几个路由：后端换源后的旧请求应尽快失效，
     // 同时给在途的延迟 Range 补发留足窗口。

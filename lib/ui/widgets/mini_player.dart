@@ -125,15 +125,68 @@ class _MiniPlayerContent extends StatelessWidget {
                                     children: [
                                       // 长歌名不再被 ellipsis 截断；放得下时
                                       // MarqueeText 内部零开销地退化为静态文本。
-                                      MarqueeText.text(
-                                        song.title,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 16,
-                                            ),
+                                      Builder(
+                                        builder: (context) {
+                                          bool isFallback = false;
+                                          try {
+                                            isFallback = player.isWebDavFallback;
+                                          } catch (_) {}
+                                          final isWebDav = isFallback || song.source == SongSource.webdav;
+                                          if (!isWebDav) {
+                                            return MarqueeText.text(
+                                              song.title,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w900,
+                                                    fontSize: 16,
+                                                  ),
+                                            );
+                                          }
+                                          return Row(
+                                            children: [
+                                              Expanded(
+                                                child: MarqueeText.text(
+                                                  song.title,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight: FontWeight.w900,
+                                                        fontSize: 16,
+                                                      ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 5,
+                                                  vertical: 1.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: Theme.of(context)
+                                                      .colorScheme
+                                                      .primaryContainer,
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                ),
+                                                child: Text(
+                                                  isFallback
+                                                      ? 'WebDAV替补'
+                                                      : 'WebDAV',
+                                                  style: TextStyle(
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          );
+                                        },
                                       ),
                                       Text(
                                         song.artist,

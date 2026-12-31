@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>易格音乐 E-Cells Music · 为车机与移动终端而生的全能音乐播放器</title>
+  <meta name="description" content="易格音乐：酷狗 + 网易云双音源、WebDAV 私有云盘、本地曲库，车机横屏 / 手机横屏 / 竖屏黑胶三端自适应的开源音乐播放器。下载 Android 与 Windows 版本。" />
+  <meta name="color-scheme" content="light" />
+  <link rel="icon" type="image/png" href="assets/logo-256.png" />
+  <link rel="apple-touch-icon" href="assets/logo-256.png" />
+  <style>
+    /* ─── tokens ─────────────────────────────────────────────────────────
+       配色取自 App 自身调色板（lib/ui/netease_theme_extension.dart）。
+       --accent 用于大字 / 图标 / 装饰（对比 ≥3:1）；
+       --accent-strong 用于按钮填充与小字（白字 5.0:1，浅灰底 4.6:1）。
+       发版时只需全局替换 v2.3.0 相关文件名（见「下载」区注释）。 */
+    :root {
+      --bg:      #F5F5F7;
+      --surface: #FFFFFF;
+      --ink:     #1D1D1F;
+      --muted:   #5C5C61;
+      --border:  #E5E5E7;
+      --border-strong: #D2D2D7;
+      --accent:  #EC4141;
+      --accent-strong: #CF3333;
+      --accent-soft: rgba(236, 65, 65, 0.08);
+      --ink-soft: rgba(29, 29, 31, 0.04);
+
+      /* 深色带：App 深色模式底色 */
+      --band: #161618;
+      --band-surface: #202024;
+      --band-ink: #F2F2F5;
+      --band-muted: #A1A1AA;
+      --band-border: rgba(255, 255, 255, 0.1);
+
+      /* 字体：设备自带的中文无衬线栈，标题同族加粗 */
+      --font-display: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', system-ui, sans-serif;
+      --font-body:    'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, 'Segoe UI', system-ui, sans-serif;
+      --font-mono:    ui-monospace, 'SF Mono', Menlo, Consolas, 'Cascadia Mono', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', monospace;
+
+      --fs-h1: clamp(30px, 4.2vw, 46px);
+      --fs-h2: clamp(26px, 3vw, 38px);
+      --fs-h3: 22px;
+      --fs-lead: 18px;
+      --fs-body: 16px;
+      --fs-meta: 13px;
+      --fs-caption: 12px;
+
+      --gap-xs: 8px;
+      --gap-sm: 12px;
+      --gap-md: 20px;
+      --gap-lg: 32px;
+      --gap-xl: 56px;
+      --gap-2xl: 96px;
+      --container: 1120px;
+      --gutter: 24px;
+
+      --radius: 10px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+      --shadow-device: 0 24px 48px -28px rgba(29, 29, 31, 0.32), 0 2px 6px rgba(29, 29, 31, 0.08);
+
+      --ease: cubic-bezier(0.2, 0, 0, 1);
+      --dur-fast: 120ms;
+      --dur: 150ms;
+      --dur-enter: 200ms;
+    }
+
+    /* ─── reset & base ──────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+    @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: var(--fs-body);
+      line-height: 1.6;
+      text-rendering: optimizeLegibility;
+      -webkit-font-smoothing: antialiased;
+    }
+    img, svg { display: block; max-width: 100%; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; color: inherit; }
+    p { margin: 0; text-wrap: pretty; }
+    h1, h2, h3, h4 { text-wrap: balance; }
+    :focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; border-radius: 4px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .skip { position: absolute; left: 16px; top: 12px; padding: 8px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--radius); z-index: 100; transform: translateY(-64px); transition: transform var(--dur-fast) var(--ease); }
+    .skip:focus { transform: none; }
+    .ext { display: inline-block; width: 1em; height: 1em; vertical-align: -0.12em; margin-left: 4px; }
+
+    /* ─── layout primitives ─────────────────────────────────────────── */
+    .container { max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+    .section { padding-block: clamp(48px, 8vw, var(--gap-2xl)); scroll-margin-top: 72px; }
+    .section + .section { border-top: 1px solid var(--border); }
+    .band + .section, .section + .band { border-top: 0; }
+    .stack { display: flex; flex-direction: column; }
+    .stack > * + * { margin-top: var(--gap-md); }
+    .row { display: flex; align-items: center; gap: var(--gap-md); flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-lg); }
+    @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    /* ─── type ──────────────────────────────────────────────────────── */
+    h1, .h1 { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-h1); line-height: 1.12; letter-spacing: -0.02em; margin: 0; }
+    h2, .h2 { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-h2); line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
+    h3, .h3 { font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 600; line-height: 1.35; letter-spacing: -0.005em; margin: 0; }
+    .lead   { font-size: var(--fs-lead); line-height: 1.6; color: var(--muted); max-width: 60ch; margin: 0; }
+    .eyebrow { font-family: var(--font-mono); font-size: var(--fs-caption); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 var(--gap-md); }
+    .meta { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--muted); }
+    .num  { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .section-head { max-width: 640px; margin-bottom: clamp(32px, 5vw, var(--gap-xl)); display: grid; gap: var(--gap-sm); }
+    .section-head h2 { margin-bottom: 4px; }
+
+    /* ─── chrome: nav + footer ──────────────────────────────────────── */
+    .topnav { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--border); }
+    .topnav-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); padding-block: 10px; min-height: 56px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+    .brand img { width: 28px; height: 28px; border-radius: 7px; }
+    .brand small { font-family: var(--font-mono); font-weight: 400; font-size: 12px; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
+    .topnav nav { display: flex; gap: var(--gap-lg); }
+    .topnav nav a { font-size: 14px; color: var(--muted); white-space: nowrap; transition: color var(--dur-fast) var(--ease); }
+    .topnav nav a:hover, .topnav nav a[aria-current="true"] { color: var(--ink); }
+    .topnav nav a[aria-current="true"] { font-weight: 600; }
+    .topnav .nav-github { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); padding: 8px 10px; border-radius: var(--radius); white-space: nowrap; transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+    .topnav .nav-github:hover { color: var(--ink); background: var(--ink-soft); }
+    .topnav .nav-github svg { width: 16px; height: 16px; }
+    .topnav .btn { white-space: nowrap; }
+    @media (max-width: 880px) { .topnav nav { display: none; } .brand small { display: none; } }
+    .pagefoot { padding-block: var(--gap-xl); color: var(--muted); font-size: var(--fs-meta); border-top: 1px solid var(--border); }
+    .pagefoot .foot-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--gap-xl); align-items: start; }
+    .pagefoot .foot-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: 16px; margin-bottom: var(--gap-sm); }
+    .pagefoot .foot-brand img { width: 28px; height: 28px; border-radius: 7px; }
+    .pagefoot .foot-links { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: var(--gap-sm); }
+    .pagefoot .foot-links a { display: inline-flex; align-items: center; color: var(--ink); font-size: 14px; padding: 4px 0; min-height: 24px; }
+    .pagefoot .foot-links a:hover { color: var(--accent-strong); }
+    .pagefoot p { max-width: 62ch; line-height: 1.6; }
+    @media (max-width: 760px) { .pagefoot .foot-grid { grid-template-columns: 1fr; gap: var(--gap-md); } }
+
+    /* ─── buttons ───────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 20px; min-height: 44px;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      font-size: 15px; font-weight: 600; letter-spacing: 0.01em;
+      transition: transform 0.05s var(--ease), background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn svg { width: 16px; height: 16px; flex: none; }
+    .btn-primary { background: var(--accent-strong); color: var(--surface); border-color: var(--accent-strong); }
+    .btn-primary:hover { background: #B92B2B; border-color: #B92B2B; }
+    .btn-secondary { background: transparent; color: var(--ink); border-color: var(--border-strong); }
+    .btn-secondary:hover { border-color: var(--ink); background: var(--surface); }
+    .btn-sm { padding: 8px 14px; min-height: 36px; font-size: 13px; font-weight: 500; }
+    .btn-block { width: 100%; }
+    .link { color: var(--accent-strong); font-weight: 500; }
+    .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .dl-foot .link { display: inline-flex; align-items: center; padding: 4px 0; min-height: 24px; }
+
+    /* ─── card / surface ────────────────────────────────────────────── */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px; }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--accent-soft); color: var(--accent-strong); border-radius: var(--radius-pill); font-size: var(--fs-meta); font-weight: 600; }
+    .tag { display: inline-flex; align-items: center; padding: 6px 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--fs-meta); }
+
+    /* ─── device frames（真实截图） ─────────────────────────────────── */
+    .window { margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-device); overflow: hidden; }
+    .window-bar { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+    .window-bar span { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+    .window-bar .win-title { margin-left: 8px; font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--muted); background: none; width: auto; height: auto; border-radius: 0; }
+    .window img { width: 100%; aspect-ratio: 1180 / 760; object-fit: cover; }
+    .phone { --phone-w: 220px; position: relative; width: var(--phone-w); margin: 0; aspect-ratio: 900 / 2002; padding: 5px; background: #0B0B0C; border-radius: calc(var(--phone-w) * 0.16); box-shadow: var(--shadow-device); }
+    .phone img { width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--phone-w) * 0.16 - 5px); }
+    .rings { color: var(--border-strong); opacity: 0.8; pointer-events: none; }
+
+    /* ─── hero ──────────────────────────────────────────────────────── */
+    .hero { padding-block: clamp(48px, 7vw, 88px) clamp(56px, 8vw, 112px); overflow-x: clip; }
+    .hero-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+    .hero h1 { margin-bottom: var(--gap-md); }
+    .hero .lead { margin-bottom: var(--gap-lg); }
+    .hero-cta { display: inline-flex; gap: var(--gap-sm); flex-wrap: wrap; margin-bottom: var(--gap-md); }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-meta); color: var(--muted); }
+    .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
+    .hero-meta svg { width: 14px; height: 14px; }
+    .hero-visual { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; isolation: isolate; }
+    .hero-visual .rings { position: absolute; z-index: -1; right: -10%; top: -12%; width: 68%; }
+    .hero-visual .window { grid-column: 3 / -1; grid-row: 1; }
+    .hero-visual .phone { grid-column: 1 / 5; grid-row: 1; z-index: 2; margin-top: 56px; margin-bottom: -16px; --phone-w: clamp(150px, 16vw, 204px); }
+    @media (max-width: 920px) {
+      .hero-split { grid-template-columns: 1fr; }
+      .hero-visual { grid-template-columns: 1fr; justify-items: center; }
+      .hero-visual .rings { display: none; }
+      .hero-visual .phone { grid-column: 1; grid-row: 1; margin: 0 0 -28px; z-index: 2; --phone-w: 168px; }
+      .hero-visual .window { grid-column: 1; grid-row: 2; width: 100%; }
+    }
+
+    /* ─── download ──────────────────────────────────────────────────── */
+    .os-hint { display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: var(--gap-md); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; }
+    .os-hint[hidden] { display: none; }
+    .os-hint svg { width: 18px; height: 18px; flex: none; color: var(--ink); }
+    .dl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-md); }
+    .dl-card { position: relative; display: flex; flex-direction: column; gap: var(--gap-sm); padding: 26px 24px 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); transition: border-color var(--dur) var(--ease); }
+    .dl-card:hover { border-color: var(--border-strong); }
+    .dl-card.is-top, .dl-card.is-top:hover { border-color: var(--accent); }
+    .dl-card .badge { position: absolute; top: -12px; left: 22px; }
+    .dl-icon { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 4px; }
+    .dl-icon svg { width: 20px; height: 20px; }
+    .dl-card h3 { font-size: 17px; }
+    .dl-card .dl-meta { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--muted); }
+    .dl-card p { color: var(--muted); font-size: 14px; flex: 1; }
+    .dl-card .file { font-family: var(--font-mono); font-size: var(--fs-caption); color: var(--muted); word-break: break-all; }
+    .dl-win { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--gap-lg); align-items: center; margin-top: var(--gap-md); padding: 26px 28px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); transition: border-color var(--dur) var(--ease); }
+    .dl-win:hover, .dl-win.is-top { border-color: var(--border-strong); }
+    .dl-win.is-top { border-color: var(--accent); }
+    .dl-win .dl-text { display: grid; gap: var(--gap-sm); }
+    .dl-win .dl-text h3 { font-size: 18px; }
+    .dl-win .dl-text p { color: var(--muted); font-size: 14px; }
+    .dl-actions { display: flex; flex-wrap: wrap; gap: var(--gap-sm); }
+    .dl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--gap-sm) var(--gap-lg); margin-top: var(--gap-lg); font-size: 14px; color: var(--muted); }
+    .tips { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: var(--gap-lg) 0 0; padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; color: var(--muted); }
+    .tips dt { font-weight: 600; color: var(--ink); }
+    .tips dd { margin: 0; }
+    @media (max-width: 920px) { .dl-grid { grid-template-columns: 1fr; } .dl-win { grid-template-columns: 1fr; } }
+
+    /* ─── feature rows ──────────────────────────────────────────────── */
+    .feature-list { display: grid; gap: clamp(48px, 7vw, 88px); }
+    .feature-row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+    .feature-row.is-reverse > .feature-copy { order: 2; }
+    .feature-row.is-reverse > .feature-visual { order: 1; }
+    .feature-copy { display: grid; gap: var(--gap-sm); justify-items: start; }
+    .feature-copy .eyebrow { margin-bottom: 4px; }
+    .feature-copy p { color: var(--muted); font-size: 15px; }
+    .feature-copy ul { margin: var(--gap-xs) 0 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 15px; }
+    .feature-copy li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; }
+    .feature-copy li svg { width: 18px; height: 18px; margin-top: 3px; color: var(--ink); }
+    .device-pair { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; }
+    .device-pair .window { grid-column: 3 / -1; grid-row: 1; }
+    .device-pair .phone { grid-column: 1 / 5; grid-row: 1; z-index: 2; margin-top: 40px; margin-bottom: -12px; --phone-w: clamp(140px, 15vw, 180px); }
+    .device-solo { display: grid; place-items: center; padding: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+    .device-solo .phone { --phone-w: clamp(180px, 20vw, 236px); }
+    @media (max-width: 920px) {
+      .feature-row, .feature-row.is-reverse { grid-template-columns: 1fr; }
+      .feature-row.is-reverse > .feature-copy { order: 1; }
+      .feature-row.is-reverse > .feature-visual { order: 2; }
+      .device-pair { grid-template-columns: 1fr; justify-items: center; }
+      .device-pair .phone { grid-column: 1; grid-row: 1; margin: 0 0 -24px; --phone-w: 150px; }
+      .device-pair .window { grid-column: 1; grid-row: 2; width: 100%; }
+    }
+    .more { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-top: clamp(40px, 6vw, 72px); padding-top: var(--gap-lg); border-top: 1px solid var(--border); }
+
+    /* 下载引擎示意（纯 HTML 绘制） */
+    .flow { display: grid; gap: var(--gap-sm); padding: 26px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+    .flow-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-sm); }
+    .flow-col { display: grid; gap: 6px; align-content: start; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+    .flow-col h4 { margin: 0 0 2px; font-family: var(--font-mono); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+    .flow-col span { font-size: var(--fs-meta); color: var(--muted); }
+    .flow-arrow { justify-self: center; width: 20px; height: 20px; color: var(--muted); }
+    .flow-result { padding: 14px 16px; background: var(--accent-soft); border-radius: var(--radius); font-size: 14px; font-weight: 600; text-align: center; }
+    @media (max-width: 600px) { .flow-cols { grid-template-columns: 1fr; } }
+
+    /* ─── gallery (dark band) ───────────────────────────────────────── */
+    .band { background: var(--band); color: var(--band-ink); }
+    .band .eyebrow { color: var(--band-muted); }
+    .band .lead { color: var(--band-muted); }
+    .band .section-head { margin-bottom: var(--gap-lg); }
+    .tabs { justify-self: start; display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--band-border); border-radius: var(--radius-pill); background: var(--band-surface); }
+    .tabs button { border: 0; background: transparent; color: var(--band-muted); padding: 8px 16px; min-height: 38px; border-radius: var(--radius-pill); font-size: 14px; font-weight: 500; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }
+    .tabs button:hover { color: var(--band-ink); }
+    .tabs button[aria-pressed="true"] { background: var(--band-ink); color: var(--band); }
+    .band :focus-visible { outline-color: var(--band-ink); }
+    .shot-grid { display: grid; gap: var(--gap-md); margin-top: var(--gap-lg); }
+    .shot-grid.is-phone { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .shot-grid.is-pc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .shot-grid[hidden] { display: none; }
+    .shot { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: zoom-in; border-radius: var(--radius); }
+    .shot img { width: 100%; border-radius: var(--radius); border: 1px solid var(--band-border); transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+    .shot:hover img { border-color: rgba(255, 255, 255, 0.4); }
+    .shot .caption { display: block; margin-top: 8px; font-size: var(--fs-caption); color: var(--band-muted); }
+    @media (max-width: 920px) { .shot-grid.is-phone, .shot-grid.is-pc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .shot-grid.is-pc { grid-template-columns: 1fr; } }
+
+    .lightbox { width: min(94vw, 1200px); max-width: none; max-height: 92vh; padding: 0; border: 0; background: transparent; color: var(--band-ink); overflow: visible; }
+    .lightbox::backdrop { background: rgba(22, 22, 24, 0.88); }
+    .lightbox-inner { position: relative; display: grid; gap: var(--gap-sm); justify-items: center; }
+    .lightbox img { max-width: 100%; max-height: 82vh; width: auto; height: auto; border-radius: var(--radius); background: var(--surface); }
+    .lightbox .close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(22, 22, 24, 0.72); color: #F2F2F5; }
+    .lightbox .close:hover { background: rgba(22, 22, 24, 0.92); }
+    .lightbox .close svg { width: 18px; height: 18px; }
+    .lightbox .caption { margin: 0; font-size: 14px; color: var(--band-muted); text-align: center; }
+
+    /* ─── changelog ─────────────────────────────────────────────────── */
+    .log-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--gap-md); padding: 22px 0; border-top: 1px solid var(--border); align-items: baseline; }
+    .log-row:last-of-type { border-bottom: 1px solid var(--border); }
+    .log-row .tag { justify-self: start; font-family: var(--font-mono); font-size: var(--fs-caption); }
+    .log-row h3 { font-size: 17px; margin-bottom: 4px; }
+    .log-row p { color: var(--muted); font-size: 14px; }
+    @media (max-width: 600px) { .log-row { grid-template-columns: 1fr; gap: 8px; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主内容</a>
+
+  <!-- ─── 顶栏 ─── -->
+  <header class="topnav" data-od-id="topnav">
+    <div class="container topnav-inner">
+      <a class="brand" href="#top">
+        <img src="assets/logo-256.png" width="28" height="28" alt="" />
+        易格音乐<small>E-Cells Music</small>
+      </a>
+      <nav aria-label="页面导航">
+        <a href="#features">功能亮点</a>
+        <a href="#screenshots">软件截图</a>
+        <a href="#download">下载</a>
+        <a href="#changelog">更新日志</a>
+      </nav>
+      <div class="row" style="gap: 8px;">
+        <a class="nav-github" href="https://github.com/e-cells/E-cells-Music" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+          GitHub<span class="sr-only">（在新标签页打开）</span>
+        </a>
+        <a class="btn btn-primary btn-sm" href="#download">下载 v2.3.0</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+  <!-- ─── 主视觉 ─── -->
+  <section class="section hero" id="top" data-od-id="hero">
+    <div class="container hero-split">
+      <div>
+        <p class="eyebrow">E-Cells Music · v2.3.0 · 开源免费</p>
+        <h1>为车机与移动终端<br />而生的全能音乐播放器</h1>
+        <p class="lead">酷狗 + 网易云双音源、WebDAV 私有云盘与本地曲库汇成同一个曲库。车机中控横屏、手机横屏双拼、竖屏黑胶唱机——一块屏幕，一种最佳视角。</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/e-cells/E-cells-Music/releases/latest" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            下载 Android 版
+            <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/></svg>
+            <span class="sr-only">（在新标签页打开）</span>
+          </a>
+          <a class="btn btn-secondary" href="#download">Windows 版</a>
+        </div>
+        <p class="hero-meta">
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>
+            Android 8.0+ · arm64 / arm32
+          </span>
+          <span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            Windows 7 SP1 – 11 · x86 / x64 / ARM64
+          </span>
+        </p>
+      </div>
+      <div class="hero-visual">
+        <svg class="rings" viewBox="0 0 400 400" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1">
+          <circle cx="200" cy="200" r="60"/><circle cx="200" cy="200" r="84"/><circle cx="200" cy="200" r="108"/><circle cx="200" cy="200" r="132"/><circle cx="200" cy="200" r="156"/><circle cx="200" cy="200" r="180"/><circle cx="200" cy="200" r="199"/>
+        </svg>
+        <div class="phone">
+          <img src="assets/phone-player-dark.webp" width="900" height="2002" alt="安卓端私人漫游播放页：黑胶唱机与唱针、高斯模糊背景、SQ 无损标签" />
+        </div>
+        <div class="window">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><span class="win-title">易格音乐 · 发现音乐</span></div>
+          <img src="assets/pc-discover.webp" width="1180" height="760" alt="桌面端发现音乐首页：左侧导航栏、推荐歌单与每日推荐，底部播放条" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── 下载 ─── -->
+  <section class="section" id="download" data-od-id="download">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Download</p>
+        <h2>下载安装</h2>
+        <p class="lead">当前版本 v2.3.0。全部安装包与 .sha256 校验文件均发布在 GitHub Releases，应用内也支持直接检查更新。</p>
+      </div>
+
+      <!-- 发版时更新：把下方 7 个「latest/download」直链中的 v2.3.0 替换为新版本号，文件名规则见 RELEASE.md。 -->
+      <p class="os-hint" id="os-hint" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+        <span id="os-hint-text"></span>
+      </p>
+
+      <div class="dl-grid">
+        <article class="dl-card is-top" id="dl-impeller" data-od-id="dl-impeller">
+          <span class="badge pill">推荐</span>
+          <span class="dl-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8a7 7 0 0 1 14 0v8z"/><path d="M8 3.5 6.8 5.4M16 3.5l1.2 1.9"/><path d="M9.6 11.6h.01M14.4 11.6h.01"/><path d="M2.5 12v5M21.5 12v5"/></svg>
+          </span>
+          <h3>Android · Impeller</h3>
+          <span class="dl-meta">arm64-v8a · 64 位</span>
+          <p>主流 Android 车机与手机（64 位），渲染帧率高、动效极丝滑。</p>
+          <span class="file">e-cells-music-v2.3.0-impeller-arm64.apk</span>
+          <a class="btn btn-primary btn-block" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-impeller-arm64.apk">下载 APK</a>
+        </article>
+
+        <article class="dl-card" data-od-id="dl-skia-arm64">
+          <span class="dl-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8a7 7 0 0 1 14 0v8z"/><path d="M8 3.5 6.8 5.4M16 3.5l1.2 1.9"/><path d="M9.6 11.6h.01M14.4 11.6h.01"/><path d="M2.5 12v5M21.5 12v5"/></svg>
+          </span>
+          <h3>Android · Skia</h3>
+          <span class="dl-meta">arm64-v8a · 64 位</span>
+          <p>64 位设备通用；极少数老 GPU 运行 Impeller 偶发花屏时选用。</p>
+          <span class="file">e-cells-music-v2.3.0-skia-arm64.apk</span>
+          <a class="btn btn-secondary btn-block" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-skia-arm64.apk">下载 APK</a>
+        </article>
+
+        <article class="dl-card" data-od-id="dl-skia-arm32">
+          <span class="dl-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8a7 7 0 0 1 14 0v8z"/><path d="M8 3.5 6.8 5.4M16 3.5l1.2 1.9"/><path d="M9.6 11.6h.01M14.4 11.6h.01"/><path d="M2.5 12v5M21.5 12v5"/></svg>
+          </span>
+          <h3>Android · Skia</h3>
+          <span class="dl-meta">armeabi-v7a · 32 位</span>
+          <p>老旧 32 位 Android 车机专用（1G / 2G 内存老中控）。</p>
+          <span class="file">e-cells-music-v2.3.0-skia-arm32.apk</span>
+          <a class="btn btn-secondary btn-block" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-skia-arm32.apk">下载 APK</a>
+        </article>
+      </div>
+
+      <article class="dl-win" id="dl-windows" data-od-id="dl-windows">
+        <div class="dl-text">
+          <span class="dl-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 5.6l7.5-1.1v7.1H3zM12 4.3L21 3v8.6h-9zM3 13.4h7.5v7.1L3 19.4zM12 13.4h9V21l-9-1.3z"/></svg>
+          </span>
+          <h3>Windows 版</h3>
+          <p>Windows 7 SP1 – 11，x86 / x64 / ARM64 全架构。Win10 / 11 直接复用系统 WebView2，Win7 自动检测 WebView2 v109。</p>
+          <span class="file">ecells-music-v2.3.0-windows-x64-setup.exe</span>
+        </div>
+        <div class="dl-actions">
+          <a class="btn btn-secondary" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x64-setup.exe">x64 安装版</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x86-setup.exe">x86 安装版</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-arm64-setup.exe">ARM64 安装版</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x64-portable.zip">x64 便携版</a>
+        </div>
+      </article>
+
+      <div class="dl-foot">
+        <span>老版本、全部架构与 .sha256 校验文件：</span>
+        <a class="link" href="https://github.com/e-cells/E-cells-Music/releases" target="_blank" rel="noopener">
+          前往 GitHub Releases
+          <svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/></svg>
+          <span class="sr-only">（在新标签页打开）</span>
+        </a>
+      </div>
+
+      <dl class="tips">
+        <dt>安装贴士</dt>
+        <dd>若安装时提示“无法安装”，请核对车机是否为 32 位（老车机请下载 arm32 版本）。</dd>
+        <dt><span class="sr-only">安装贴士</span></dt>
+        <dd>从 v2.0.0 之前的旧版本跨大版本升级，因签名重构建议先卸载旧版再全新安装。</dd>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ─── 功能亮点 ─── -->
+  <section class="section" id="features" data-od-id="features">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Features</p>
+        <h2>懂车机，也懂手机</h2>
+        <p class="lead">从车载中控大屏到手机竖屏，易格音乐把在线音源、私有云盘与本地曲库放进同一套交互——余光即瞥，安全不分心。</p>
+      </div>
+
+      <div class="feature-list">
+        <div class="feature-row" data-od-id="feature-ui">
+          <div class="feature-copy">
+            <p class="eyebrow">01 · 全场景交互</p>
+            <h3>车机沉浸模式，余光即瞥</h3>
+            <p>左侧超大唱片封面磁吸微光，右侧大字号卡拉OK逐行精准滚动歌词。智能识别车机宽屏；手机横屏自动双拼双栏杜绝溢出，竖屏则是精致毛玻璃与沉浸式黑胶唱机动效。</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>车载悬浮桌面歌词：透明度、锁定模式、多行 / 单行切换与导航避让</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>SuperLyric 系统级广播，配合 Xposed 模块直达仪表盘 / HUD</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>车载蓝牙 AVRCP 歌词广播</li>
+            </ul>
+          </div>
+          <div class="device-pair">
+            <div class="phone">
+              <img src="assets/phone-lyrics-dark.webp" width="900" height="2002" loading="lazy" alt="安卓端全屏歌词页：封面模糊背景、大字号逐行歌词" />
+            </div>
+            <div class="window">
+              <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><span class="win-title">易格音乐 · 逐字歌词</span></div>
+              <img src="assets/pc-lyrics.webp" width="1180" height="760" loading="lazy" alt="桌面端全屏播放页：左侧黑胶唱片，右侧大字号卡拉OK逐行歌词，当前句红色高亮" />
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-row is-reverse" data-od-id="feature-sources">
+          <div class="feature-copy">
+            <p class="eyebrow">02 · 双在线音源</p>
+            <h3>酷狗 + 网易云，双音源秒切</h3>
+            <p>酷狗支持微信扫码、酷狗扫码、手机验证码登录，多账号一键切换、独立保存歌单与收藏；网易云海量曲目即搜即播，CDN 鉴权已全量修复，封面秒级渲染。</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>标准 / 高品 / 无损音质在线试听</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>每日推荐与官方精选榜单、热歌飙升榜</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>雷达电台与私人漫游 FM 个性化推荐</li>
+            </ul>
+          </div>
+          <div class="device-pair">
+            <div class="phone">
+              <img src="assets/phone-rank.webp" width="900" height="2002" loading="lazy" alt="安卓端排行榜页：TOP500、内地榜、飙升榜、新歌榜卡片" />
+            </div>
+            <div class="window">
+              <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><span class="win-title">易格音乐 · 私人 FM</span></div>
+              <img src="assets/pc-personal-fm.webp" width="1180" height="760" loading="lazy" alt="桌面端私人 FM 页：调频刻度盘、黑胶唱片与右侧滚动歌词" />
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-row" data-od-id="feature-webdav">
+          <div class="feature-copy">
+            <p class="eyebrow">03 · WebDAV 私有网盘</p>
+            <h3>把 NAS 里的私藏曲库挂进来</h3>
+            <p>支持标准 WebDAV 协议——群晖 NAS、威联通、Alist、坚果云、自建服务器一键挂载；无需全量下载即可毫秒级拖动缓冲起播。</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>自动读取网盘同级目录下的同名 .lrc 歌词文件</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>内嵌封面解析优先，云端高清艺术封面自动匹配</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>云端文件移动或删除时异步容错，杜绝失效曲目卡死</li>
+            </ul>
+          </div>
+          <div class="device-solo">
+            <div class="phone">
+              <img src="assets/phone-library.webp" width="900" height="2002" loading="lazy" alt="安卓端「我的」页：收藏、本地、已下载统计，以及 WebDAV 音源歌单" />
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-row is-reverse" data-od-id="feature-download">
+          <div class="feature-copy">
+            <p class="eyebrow">04 · 下载与元数据引擎</p>
+            <h3>下载即带封面与歌词，老车机 U 盘直插就读</h3>
+            <p>纯 Dart 跨平台写入 MP3（ID3v2.3 APIC 高清封面 + USLT 歌词）与 FLAC（Vorbis PICTURE 封面 + LYRICS），同步生成同名 .lrc 与 .jpg。拷贝到车机或 U 盘后，原生播放器、Poweramp、海贝等自动识别，无需第三方工具刮削。</p>
+            <ul>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>「已下载」页单曲 / 批量「补全标签」，存量歌曲原地补齐</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>删除已下载歌曲时自动清理同名 .lrc / .jpg</li>
+              <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4 4L19 7"/></svg>本地与网盘封面三级加载：内嵌解析 &gt; 联网匹配 &gt; 双缓存</li>
+            </ul>
+          </div>
+          <div class="flow" data-od-id="feature-download-diagram">
+            <div class="flow-cols">
+              <div class="flow-col">
+                <h4>MP3</h4>
+                <span>ID3v2.3 · APIC 高清封面</span>
+                <span>USLT 完整歌词</span>
+                <span>歌曲 / 歌手 / 专辑</span>
+              </div>
+              <div class="flow-col">
+                <h4>FLAC</h4>
+                <span>Vorbis · PICTURE 封面块</span>
+                <span>LYRICS 歌词</span>
+                <span>元数据标签</span>
+              </div>
+              <div class="flow-col">
+                <h4>同名伴生</h4>
+                <span>.lrc 外挂歌词</span>
+                <span>.jpg 封面图片</span>
+                <span>UTF-8 标准</span>
+              </div>
+            </div>
+            <svg class="flow-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M6 13l6 6 6-6"/></svg>
+            <p class="flow-result">车机原生播放器 · Poweramp · 海贝 —— 自动识别，无需刮削</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="more" aria-label="更多能力">
+        <span class="tag">悬浮桌面歌词</span>
+        <span class="tag">SuperLyric 仪表盘 / HUD</span>
+        <span class="tag">蓝牙 AVRCP 歌词广播</span>
+        <span class="tag">语音助手快捷点歌</span>
+        <span class="tag">多账号一键切换</span>
+        <span class="tag">标准 / 高品 / 无损音质</span>
+        <span class="tag">每日推荐</span>
+        <span class="tag">雷达电台</span>
+        <span class="tag">10 段图形均衡器</span>
+        <span class="tag">低音增强</span>
+        <span class="tag">空间虚拟环绕声</span>
+        <span class="tag">无级变速播放</span>
+        <span class="tag">EBU R128 响度均衡</span>
+        <span class="tag">智能封面三级缓存</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── 软件截图（深色带） ─── -->
+  <section class="section band" id="screenshots" data-od-id="screenshots">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Screenshots</p>
+        <h2>软件截图</h2>
+        <p class="lead">安卓端与桌面端实机截图，点击任意一张可放大查看。</p>
+        <div class="tabs" role="group" aria-label="选择截图平台">
+          <button type="button" data-tab="phone" aria-pressed="true" aria-controls="shots-phone">安卓端 · 8 张</button>
+          <button type="button" data-tab="pc" aria-pressed="false" aria-controls="shots-pc">桌面端 · 6 张</button>
+        </div>
+      </div>
+
+      <div class="shot-grid is-phone" id="shots-phone" data-panel="phone">
+        <button type="button" class="shot" data-full="assets/phone-player-dark.webp" data-caption="私人漫游 · 沉浸播放（深色）">
+          <img src="assets/phone-player-dark.webp" width="900" height="2002" loading="lazy" alt="安卓端私人漫游沉浸播放页（深色）" /><span class="caption">私人漫游 · 沉浸播放（深色）</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-lyrics-dark.webp" data-caption="全屏歌词（深色）">
+          <img src="assets/phone-lyrics-dark.webp" width="900" height="2002" loading="lazy" alt="安卓端全屏歌词页（深色）" /><span class="caption">全屏歌词（深色）</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-discover.webp" data-caption="发现 · 每日推荐与推荐歌单">
+          <img src="assets/phone-discover.webp" width="900" height="2002" loading="lazy" alt="安卓端发现页：每日推荐、私人漫游、歌单广场入口与推荐歌单" /><span class="caption">发现 · 每日推荐与推荐歌单</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-roam.webp" data-caption="漫游 · 私人 FM 与推荐电台">
+          <img src="assets/phone-roam.webp" width="900" height="2002" loading="lazy" alt="安卓端漫游页：私人漫游 FM 卡片与推荐电台" /><span class="caption">漫游 · 私人 FM 与推荐电台</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-rank.webp" data-caption="排行榜 · TOP500 与新歌榜">
+          <img src="assets/phone-rank.webp" width="900" height="2002" loading="lazy" alt="安卓端排行榜页：TOP500、内地榜、飙升榜、新歌榜" /><span class="caption">排行榜 · TOP500 与新歌榜</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-top500.webp" data-caption="酷狗 TOP500 榜单详情">
+          <img src="assets/phone-top500.webp" width="900" height="2002" loading="lazy" alt="安卓端酷狗 TOP500 榜单详情页" /><span class="caption">酷狗 TOP500 榜单详情</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-library.webp" data-caption="我的音乐 · WebDAV 音源歌单">
+          <img src="assets/phone-library.webp" width="900" height="2002" loading="lazy" alt="安卓端「我的」页：收藏、本地、已下载统计与 WebDAV 音源歌单" /><span class="caption">我的音乐 · WebDAV 音源歌单</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/phone-identify.webp" data-caption="听歌识曲">
+          <img src="assets/phone-identify.webp" width="900" height="2002" loading="lazy" alt="安卓端听歌识曲页" /><span class="caption">听歌识曲</span>
+        </button>
+      </div>
+
+      <div class="shot-grid is-pc" id="shots-pc" data-panel="pc" hidden>
+        <button type="button" class="shot" data-full="assets/pc-discover.webp" data-caption="发现音乐首页">
+          <img src="assets/pc-discover.webp" width="1180" height="760" loading="lazy" alt="桌面端发现音乐首页" /><span class="caption">发现音乐首页</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/pc-personal-fm.webp" data-caption="私人 FM · 调频刻度盘">
+          <img src="assets/pc-personal-fm.webp" width="1180" height="760" loading="lazy" alt="桌面端私人 FM 页" /><span class="caption">私人 FM · 调频刻度盘</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/pc-lyrics.webp" data-caption="逐字歌词播放页">
+          <img src="assets/pc-lyrics.webp" width="1180" height="760" loading="lazy" alt="桌面端逐字歌词播放页" /><span class="caption">逐字歌词播放页</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/pc-rank.webp" data-caption="官方排行榜">
+          <img src="assets/pc-rank.webp" width="1180" height="760" loading="lazy" alt="桌面端官方排行榜页" /><span class="caption">官方排行榜</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/pc-mv.webp" data-caption="MV 精选">
+          <img src="assets/pc-mv.webp" width="1180" height="760" loading="lazy" alt="桌面端 MV 精选页" /><span class="caption">MV 精选</span>
+        </button>
+        <button type="button" class="shot" data-full="assets/pc-stats.webp" data-caption="最近播放与听歌统计">
+          <img src="assets/pc-stats.webp" width="1180" height="760" loading="lazy" alt="桌面端最近播放与听歌统计页" /><span class="caption">最近播放与听歌统计</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── 更新日志 ─── -->
+  <section class="section" id="changelog" data-od-id="changelog">
+    <div class="container">
+      <div class="section-head">
+        <p class="eyebrow">Changelog</p>
+        <h2>v2.3.0 更新日志</h2>
+        <p class="lead">自 v2.2.0 以来架构级的全面进化。<a class="link" href="https://github.com/e-cells/E-cells-Music/releases" target="_blank" rel="noopener">完整 Release 说明<svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5"/></svg><span class="sr-only">（在新标签页打开）</span></a></p>
+      </div>
+      <div class="log-list">
+        <div class="log-row" data-od-id="log-download">
+          <span class="tag">下载</span>
+          <div>
+            <h3>工业级音频元数据内嵌与伴生引擎</h3>
+            <p>下载 MP3 / FLAC 时自动内嵌高清封面（APIC / PICTURE）与完整歌词标签（USLT / LYRICS）；同步生成同名 .lrc 与 .jpg；「已下载」页新增「补全标签」，支持单曲 / 批量补齐；删除时自动联动清理伴生文件。</p>
+          </div>
+        </div>
+        <div class="log-row" data-od-id="log-webdav">
+          <span class="tag">音源</span>
+          <div>
+            <h3>WebDAV 私有网盘云端曲库</h3>
+            <p>支持挂载群晖、威联通、Alist、坚果云等私有网盘；自动读取同名 .lrc 与内嵌封面；新增云端歌曲失效检测与防护，修复 WebDAV 歌曲变动导致的卡死。</p>
+          </div>
+        </div>
+        <div class="log-row" data-od-id="log-ui">
+          <span class="tag">视觉</span>
+          <div>
+            <h3>车机 / 横屏 / 竖屏三端 UI 全场景重构</h3>
+            <p>车机专属沉浸式播放面板：左侧磁吸封面、右侧大字号防疲劳卡拉OK歌词；手机横屏双拼双栏自适应布局，消除像素溢出；竖屏沉浸式黑胶唱机与高斯模糊律动背景。</p>
+          </div>
+        </div>
+        <div class="log-row" data-od-id="log-cover">
+          <span class="tag">封面</span>
+          <div>
+            <h3>本地与网盘封面三级智能加载体系</h3>
+            <p>本地音频与 WebDAV 音乐全面实现「内嵌解析 &gt; 联网匹配 &gt; 本地 / 磁盘双缓存」；修复网易云 CDN 对移动端请求的 UA 拦截，封面全部恢复秒开。</p>
+          </div>
+        </div>
+        <div class="log-row" data-od-id="log-fixes">
+          <span class="tag">优化</span>
+          <div>
+            <h3>体验优化与修复</h3>
+            <p>修复「我的」页面收藏 / 本地 / 下载统计数字偶发丢失；优化车载悬浮桌面歌词的触控灵敏度与记忆位置；升级构建流水线，全面适配 Impeller 渲染引擎。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  </main>
+
+  <!-- ─── 页脚 ─── -->
+  <footer class="pagefoot" data-od-id="footer">
+    <div class="container foot-grid">
+      <div>
+        <div class="foot-brand"><img src="assets/logo-256.png" width="28" height="28" alt="" />易格音乐 E-Cells Music</div>
+        <p>为车机与移动终端而生的全能音乐播放器。基于 Flutter 深度定制与硬件加速渲染，聚合在线双音源、私有 WebDAV 云盘及本地曲库。</p>
+        <p style="margin-top: 8px;">© 2026–2027 e-cells · 开源免费 · GPL-3.0</p>
+      </div>
+      <div>
+        <div class="foot-links">
+          <a href="https://github.com/e-cells/E-cells-Music" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/e-cells/E-cells-Music/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/e-cells/E-cells-Music/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="#changelog">更新日志</a>
+          <a href="#download">下载</a>
+        </div>
+        <p><strong>免责声明</strong>　本项目仅供编程学习、技术研究与车载人机交互探索使用；播放器涉及的所有音乐、音频流、图片、歌词等版权均归原版权方或对应平台所有；请支持并购买正版音乐。</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ─── 截图灯箱 ─── -->
+  <dialog class="lightbox" id="lightbox" aria-label="截图大图">
+    <div class="lightbox-inner">
+      <button type="button" class="close" aria-label="关闭大图">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <img id="lightbox-img" alt="" />
+      <p class="caption" id="lightbox-caption"></p>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* 1. 按 UA 给出一行下载提示（仅提示，不隐藏任何卡片） */
+      var hint = document.getElementById('os-hint');
+      var hintText = document.getElementById('os-hint-text');
+      var ua = navigator.userAgent || '';
+      var message = '';
+      var highlightId = null;
+      if (/Android/i.test(ua)) {
+        message = '检测到你正在使用 Android，推荐下载 impeller-arm64 版；老旧 32 位车机请选 arm32 版本。';
+      } else if (/Windows/i.test(ua)) {
+        message = '检测到你正在使用 Windows，推荐下载 x64 安装版；手机端请用手机浏览器打开本页下载 APK。';
+        highlightId = 'dl-windows';
+      } else if (/iPhone|iPad|iPod/i.test(ua)) {
+        message = '易格音乐目前提供 Android 与 Windows 两个平台的安装包。';
+      } else if (/Macintosh|Mac OS X/i.test(ua)) {
+        message = '易格音乐目前提供 Android 与 Windows 两个平台的安装包，可前往 GitHub Releases 下载。';
+      }
+      if (message) {
+        hintText.textContent = message;
+        hint.hidden = false;
+      }
+      if (highlightId) {
+        var target = document.getElementById(highlightId);
+        if (target) { target.classList.add('is-top'); }
+      }
+
+      /* 2. 导航滚动定位：标记当前所在区块 */
+      var navLinks = Array.prototype.slice.call(document.querySelectorAll('.topnav nav a'));
+      var linkOf = {};
+      navLinks.forEach(function (a) { linkOf[a.getAttribute('href').slice(1)] = a; });
+      if ('IntersectionObserver' in window) {
+        var spy = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            var link = linkOf[entry.target.id];
+            if (!link || !entry.isIntersecting) { return; }
+            navLinks.forEach(function (a) { a.removeAttribute('aria-current'); });
+            link.setAttribute('aria-current', 'true');
+          });
+        }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
+        Object.keys(linkOf).forEach(function (id) {
+          var section = document.getElementById(id);
+          if (section) { spy.observe(section); }
+        });
+      }
+
+      /* 3. 截图画廊：安卓端 / 桌面端切换 */
+      var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.tabs [data-tab]'));
+      var panels = Array.prototype.slice.call(document.querySelectorAll('[data-panel]'));
+      tabButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          tabButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+          panels.forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== btn.getAttribute('data-tab'); });
+        });
+      });
+
+      /* 4. 灯箱：点击缩略图放大，Esc / 关闭按钮 / 点击遮罩关闭 */
+      var dialog = document.getElementById('lightbox');
+      var bigImg = document.getElementById('lightbox-img');
+      var bigCaption = document.getElementById('lightbox-caption');
+      Array.prototype.slice.call(document.querySelectorAll('.shot')).forEach(function (shot) {
+        shot.addEventListener('click', function () {
+          var thumb = shot.querySelector('img');
+          bigImg.src = shot.getAttribute('data-full');
+          bigImg.alt = thumb ? thumb.alt : '';
+          bigCaption.textContent = shot.getAttribute('data-caption') || '';
+          if (typeof dialog.showModal === 'function') { dialog.showModal(); } else { dialog.setAttribute('open', ''); }
+        });
+      });
+      dialog.querySelector('.close').addEventListener('click', function () {
+        if (typeof dialog.close === 'function') { dialog.close(); } else { dialog.removeAttribute('open'); }
+      });
+      dialog.addEventListener('click', function (e) {
+        if (e.target === dialog && typeof dialog.close === 'function') { dialog.close(); }
+      });
+    })();
+  </script>
+
+</body>
+</html>

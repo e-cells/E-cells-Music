@@ -1,6 +1,7 @@
 name: shiyin_music
 description: "易格音乐 - 为车机打造的第三方音乐播放器（Flutter）"
 publish_to: 'none'
+homepage: https://e-cells.github.io/E-cells-Music/
 version: 2.3.0+2003000
 
 environment:

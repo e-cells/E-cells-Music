@@ -1,188 +1,109 @@
-<div align="center">
+<div align="center"> <img src="docs/assets/logo-256.png" width="88" height="88" alt="易格音乐 Logo" /> <h1>易格音乐 · E-Cells Music</h1> <p><strong>少一点打扰，把好音乐留给每一程</strong></p> <p>开源免费 · 无广告 · 专为车载中控、手机与电脑打造的多端音乐播放器</p>
 
-<img src="lib/assets/logo.png" width="128" height="128" alt="易格音乐 Logo" style="border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.15);" />
+<p> <a href="https://github.com/e-cells/E-cells-Music/releases/latest"> <img src="https://img.shields.io/badge/版本-v2.3.0-EC4141?style=flat-square" alt="最新版本 v2.3.0" /> </a> <img src="https://img.shields.io/badge/平台-Android%20%7C%20Windows-1C1C1E?style=flat-square" alt="支持平台" /> <img src="https://img.shields.io/badge/开源协议-GPL--3.0-5C5E66?style=flat-square" alt="GPL-3.0" /> </p>
 
-# 易格音乐 (E-Cells Music)
-
-**为车机与移动终端而生的全能音乐播放器 · 懂你的每一首热爱**
-
-[![官网](https://img.shields.io/badge/官网-e--cells.github.io-EC4141?style=for-the-badge&logo=safari&logoColor=white)](https://e-cells.github.io/E-cells-Music/)
-[![Release Version](https://img.shields.io/badge/Release-v2.3.0-FF6A00?style=for-the-badge&logo=android)](https://github.com/e-cells/E-cells-Music/releases)
-[![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter)](https://flutter.dev)
-[![Engine](https://img.shields.io/badge/Engine-Impeller%20%7C%20Skia-4285F4?style=for-the-badge)](https://flutter.dev)
-[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20%7C%20Linux-3DDC84?style=for-the-badge&logo=android)](https://github.com/e-cells/E-cells-Music)
-![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=for-the-badge)
-
-<p align="center">
-  <a href="https://e-cells.github.io/E-cells-Music/">官网</a> •
-  <a href="#-核心亮点">核心亮点</a> •
-  <a href="#-软件截图">软件截图</a> •
-  <a href="#-功能全景">功能全景</a> •
-  <a href="#-下载与安装">下载安装</a> •
-  <a href="#-v230-更新日志">更新日志</a> •
-  <a href="#-源码构建">源码构建</a> •
-  <a href="#-免责声明">免责声明</a>
-</p>
-
-</div>
+<p> <a href="#-多端下载">立即下载</a> · <a href="#-核心体验">核心体验</a> · <a href="#-界面实拍">界面实拍</a> · <a href="#-v230-更新亮点">更新亮点</a> · <a href="https://github.com/e-cells/E-cells-Music/issues">问题与建议</a> </p> </div>
 
 ---
 
-## 🚗 项目简介
+不塞弹窗，不玩套路。易格音乐把在线曲库、家里的私有云盘和本地收藏放进同一个播放器——车机大屏看得清，手机拿在手里顺手，电脑打开就能听。
 
-**易格音乐**是一个专注于**车载中控大屏**与**移动手机/平板**的现代化高保真第三方音乐播放器。基于 Flutter 深度定制与硬件加速渲染，聚合在线双音源、私有 WebDAV 云盘及本地曲库，致力于提供**零干扰、沉浸式、极高兼容性**的安全车载听歌体验。
+## ✨ 核心体验
 
-无论是中控横屏、分屏双拼、老旧车机，还是现代手机竖屏，易格音乐均能自动契合最佳交互视角。
+### 1. 车机与手机全适配：开车余光扫一眼，歌词清清楚楚
+
+* **三端自适应排版**：车载横屏左侧大封面 + 右侧大字号逐行滚动歌词，不用凑近眯眼找；手机竖屏呈现经典旋转唱片与柔和氛围光，横过来自动切换双栏布局。
+* **车载悬浮桌面歌词**：字号与透明度随手调，支持防误触锁定，行车不挡导航路线。
+* **车机深度联动**：支持车载蓝牙歌词同步，以及系统级仪表盘 / HUD 歌词投射。
+
+### 2. 曲库合流与随心发现：想听什么直接搜，懒得选就交给电台
+
+* **多路在线音源**：支持多路在线音源灵活切换，多账号独立保留你的歌单与红心收藏。
+* **高规格音质**：标准、高品与无损音质随心选，专辑封面与歌词快速加载。
+* **个性发现**：每日推荐、热歌飙升榜与私人调频 FM，越听越懂你的口味。
+
+### 3. 私有云盘 & 离线曲库：家里的 NAS 歌单，出门也能随时听
+
+* **WebDAV 直连**：支持标准 WebDAV 协议，兼容常见家用 NAS 与自建网盘，即点即播不占手机空间，拉进度条秒缓冲。
+* **云端智能配对**：自动读取云端同名 `.lrc` 歌词与内嵌封面，文件失效自动跳过不卡死。
+* **下载自带封面歌词**：MP3 / FLAC 下载自动写入标准封面与歌词标签，同步生成同名 `.lrc` 与 `.jpg`；拷贝到 U 盘插上老车机，主流本地播放器开箱即读。
+* **存量补全与清理**：已下载歌曲支持单曲或批量「补全标签」，删歌时顺手清理多余的伴生文件。
+
+### 4. 经得起天天用的细节
+
+| 功能 | 说明 |
+| :--- | :--- |
+| **10 段均衡器与车厢音效** | 内置 10 段图形 EQ、低音增强与环绕声，耳机和车载喇叭都能调出舒服的听感 |
+| **响度自动平衡** | 基于 EBU R128 标准抚平不同曲目的音量落差，切歌不突兀、夜里听也不刺耳 |
+| **听歌识曲 & 语音点歌** | 听到好听的旋律随手一识就能收进歌单，开车时也能配合语音助手快捷点歌 |
+| **无级变速播放** | 播放倍速细腻可调，听歌、练舞还是听长音频，都能找到顺耳的节奏 |
+| **车载大屏 MV 播放** | 车机与手机端支持高清 MV 随心看，与歌单自然衔接，听歌看画面一气呵成 |
+| **封面智能缓存** | 优先读取本地内嵌封面，配合磁盘双缓存，进地库或弱网照样流畅出图 |
 
 ---
 
-## ✨ 核心亮点
+## 📱 界面实拍
 
-<div align="center">
+> 没有滤镜，打开就是这个样子。
 
-| 🚀 纯净与全能 | 🚘 车机专属优化 | ☁️ 私有网盘互联 |
-| :--- | :--- | :--- |
-| **酷狗 + 网易云** 双音源秒切<br>标准 / 高品 / 无损音质在线试听<br>多账号扫码登录、VIP 歌单同步 | **专属车机横屏模式**与沉浸动效<br>**SuperLyric** 仪表盘/HUD 歌词广播<br>悬浮桌面歌词、语音助手快捷点歌 | **WebDAV 私有云盘**一键挂载<br>群晖 / QNAP / Alist / 坚果云<br>云端同名 `.lrc` 自动匹配与下架防崩溃 |
+### 手机端
 
-| 🏷️ 工业级标签与下载 | 🎨 智能封面三级缓存 | 🎛️ 专业级音效与调音 |
-| :--- | :--- | :--- |
-| 下载自动内嵌 **ID3v2 / FLAC 封面与歌词**<br>同步生成同名 **`.lrc` 外挂歌词**<br>老车机 U 盘直插 100% 稳定读取 | 内嵌封面解析优先<br>云端高清艺术封面自动匹配<br>内存与磁盘双层 LRU 闪电加载 | **10 段图形均衡器**与低音增强<br>空间虚拟环绕声与无级变速播放<br>**EBU R128** 响度均衡防破音 |
+| 发现首页 · 每日推荐 | 暗色唱片播放页 | 热门榜单 · 飙升与新歌 | 听歌识曲 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/assets/phone-discover.webp" width="200" alt="手机端发现首页" /> | <img src="docs/assets/phone-player-dark.webp" width="200" alt="手机端暗色唱片播放页" /> | <img src="docs/assets/phone-rank.webp" width="200" alt="手机端热门排行榜" /> | <img src="docs/assets/phone-identify.webp" width="200" alt="手机端听歌识曲" /> |
 
-</div>
+### 电脑端
 
----
-
-## 📱 软件截图
-
-| 安卓端 · 发现 | 安卓端 · 沉浸播放（深色） | 安卓端 · 全屏歌词（深色） |
-| :---: | :---: | :---: |
-| <img src="docs/assets/phone-discover.webp" width="220" alt="安卓端发现页" /> | <img src="docs/assets/phone-player-dark.webp" width="220" alt="安卓端沉浸播放页" /> | <img src="docs/assets/phone-lyrics-dark.webp" width="220" alt="安卓端全屏歌词页" /> |
-
-| 桌面端 · 发现音乐 | 桌面端 · 逐字歌词 |
+| 发现音乐首页 | 旋转唱片与大字号歌词 |
 | :---: | :---: |
-| <img src="docs/assets/pc-discover.webp" alt="桌面端发现音乐首页" /> | <img src="docs/assets/pc-lyrics.webp" alt="桌面端逐字歌词播放页" /> |
+| <img src="docs/assets/pc-discover.webp" width="420" alt="电脑端发现音乐首页" /> | <img src="docs/assets/pc-lyrics.webp" width="420" alt="电脑端逐字歌词页" /> |
 
-> 更多实机截图、功能介绍与各平台下载请访问 **[官网](https://e-cells.github.io/E-cells-Music/)**。
-
----
-
-## 🌟 功能全景
-
-### 1. 🚘 全场景交互与感官美学
-- **车机沉浸模式**：左侧超大唱片封面磁吸微光、右侧大字号卡拉OK逐行精准滚动歌词，余光即瞥，安全不分心；
-- **响应式多端适配**：智能识别车机宽屏、手机横屏双拼双栏（杜绝溢出）、手机竖屏精致毛玻璃与沉浸式黑胶唱机动效；
-- **车载悬浮桌面歌词**：深度重构的车载悬浮窗歌词，支持透明度、锁定模式、多行/单行切换与导航避让；
-- **系统级车载歌词生态**：支持 **SuperLyric** 系统级广播（配合 Xposed 模块直达仪表盘/HUD），支持车载蓝牙 AVRCP 歌词广播。
-
-### 2. 🎵 双在线音源与账号云同步
-- **酷狗音乐音源**：支持微信扫码、酷狗扫码、手机验证码登录；多账号一键切换，独立保存歌单与收藏；
-- **网易云音乐音源**：全网海量曲目即搜即播，已全量修复 CDN 鉴权，封面秒级渲染；
-- **每日推荐与排行榜**：官方精选榜单、热歌飙升榜、雷达电台个性化推荐。
-
-### 3. ☁️ WebDAV 私有网盘音源
-- **自由挂载私藏曲库**：支持标准 WebDAV 协议（群晖 NAS、威联通、Alist、坚果云、自建服务器）；
-- **流畅流式在线试听**：无需全量下载即可毫秒级拖动缓冲起播；
-- **同名歌词自动侦测**：自动读取网盘同级目录下的同名 `.lrc` 歌词文件；
-- **失效防护**：云端文件移动或删除时具备异步容错保护，杜绝因失效曲目导致应用卡死。
-
-### 4. 🏷️ 顶级音频下载与元数据引擎 (v2.3.0 重磅)
-- **双重保障机制（Dual-Guarantee Architecture）**：
-  - **内嵌元数据**：纯 Dart 跨平台写入 MP3（ID3v2.3 `APIC` 高清封面 + `USLT` 歌词 + 歌曲/歌手/专辑）与 FLAC（Vorbis `LYRICS` + `PICTURE` 封面块）；
-  - **同名伴生外挂**：下载音频的同时自动生成同名标准 UTF-8 `.lrc` 歌词文件与 `.jpg` 封面图片文件；
-- **车机 U 盘完美兼容**：拷贝至车机本地或 U 盘后，车机自带原生播放器、Poweramp、海贝等 100% 自动秒识别，无需第三方工具刮削；
-- **存量歌曲一键补齐**：在「已下载」页面支持**单曲/批量补全标签**，已有歌曲原地一键秒级补齐封面与歌词；
-- **文件联动清理**：删除已下载歌曲时自动清理同名 `.lrc` / `.jpg`，保持存储空间整洁。
+| 私人 FM 调频刻度盘 | 最近播放与听歌统计 |
+| :---: | :---: |
+| <img src="docs/assets/pc-personal-fm.webp" width="420" alt="电脑端私人 FM" /> | <img src="docs/assets/pc-stats.webp" width="420" alt="电脑端听歌统计" /> |
 
 ---
 
-## 📥 下载与安装
+## ⬇️ 多端下载
 
-前往 [GitHub Releases](https://github.com/e-cells/E-cells-Music/releases) 下载最新发行版：
+当前最新版本：**v2.3.0**。全部安装包与 `.sha256` 校验文件均开源托管在 [GitHub Releases](https://github.com/e-cells/E-cells-Music/releases)，软件内也支持直接检查更新。
 
-| 安装包名称 | 渲染引擎 | 适用设备与场景 | 推荐指数 |
-| :--- | :---: | :--- | :---: |
-| **`*-impeller-arm64.apk`** | **Impeller** | **主流 Android 车机与手机（64 位）**，渲染帧率高、动效极丝滑 | ⭐⭐⭐⭐⭐ |
-| **`*-skia-arm64.apk`** | **Skia** | 64 位设备通用，当极少数老 GPU 运行 Impeller 偶发花屏时选用 | ⭐⭐⭐⭐ |
-| **`*-skia-arm32.apk`** | **Skia** | **老旧 32 位 Android 车机**（Android 7 ~ 9，1G/2G 内存老中控） | 专用推荐 |
+### Android 版（Android 8.0+ 手机与车载中控）
 
-> **💡 安装贴士**：
-> 1. 若安装时提示“无法安装”，请核对车机是否为 32 位（老车机请下载 `arm32` 版本）；
-> 2. 从 v2.0.0 之前的旧版本跨大版本升级，因签名重构建议先卸载旧版再全新安装。
+| 版本 | 适用设备 | 下载链接 |
+| :--- | :--- | :--- |
+| **64 位推荐版 (Impeller)** | 绝大多数手机和新款车机，滑动顺滑不掉帧 | [下载 APK](https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-impeller-arm64.apk) |
+| **64 位通用版 (Skia)** | 极少数老旧 GPU 设备出现画面异常时选用 | [下载 APK](https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-skia-arm64.apk) |
+| **32 位老车机版 (arm32)** | 老旧 32 位安卓中控专用 | [下载 APK](https://github.com/e-cells/E-cells-Music/releases/latest/download/e-cells-music-v2.3.0-skia-arm32.apk) |
 
----
+### Windows 版（Windows 7 SP1 – Windows 11 全架构）
 
-## 📝 v2.3.0 更新日志（对比上一版 v2.2.0）
+| 版本 | 适用说明 | 下载链接 |
+| :--- | :--- | :--- |
+| **x64 安装版** | 主流 64 位 Windows 电脑首选，开箱即用 | [下载 EXE](https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x64-setup.exe) |
+| **x64 绿色便携版** | 免安装，解压即可运行 | [下载 ZIP](https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x64-portable.zip) |
+| **32 位 (x86) 安装版** | 32 位 Windows 系统 | [下载 EXE](https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-x86-setup.exe) |
+| **ARM64 安装版** | ARM 架构 Windows 设备 | [下载 EXE](https://github.com/e-cells/E-cells-Music/releases/latest/download/ecells-music-v2.3.0-windows-arm64-setup.exe) |
 
-自 **v2.2.0** 发布以来，易格音乐迎来了架构级的全面进化：
-
-### 🚀 重磅新增
-- **[下载] 工业级音频元数据内嵌与伴生引擎**：
-  - 下载 MP3 / FLAC 音频时自动内嵌高清封面（APIC / PICTURE）与完整歌词标签（USLT / LYRICS）；
-  - 同步生成同名外挂 `.lrc` 歌词文件与 `.jpg` 封面图，解决车载播放器显示空白的行业痛点；
-  - 「已下载」页面新增**「补全标签」**入口，支持存量下载歌曲单曲/一键批量补齐封面与歌词；
-  - 删除下载音频时自动联动清理同名伴生文件。
-- **[音源] WebDAV 私有网盘云端曲库支持**：
-  - 支持挂载群晖、威联通、Alist、坚果云等私有网盘；
-  - 自动读取网盘同名 `.lrc` 文件与内嵌封面；
-  - 增加云端歌曲失效检测与防护机制，彻底修复收藏夹中 WebDAV 歌曲变动导致的卡死问题。
-- **[视觉] 车机/横屏/竖屏三端 UI 全场景重构**：
-  - 车机专属沉浸式播放面板：左侧磁吸封面、右侧大字号防疲劳卡拉OK歌词；
-  - 手机横屏双拼双栏自适应布局，消除所有像素溢出；
-  - 手机竖屏沉浸式黑胶唱机视觉与高斯模糊律动背景。
-- **[封面] 本地与网盘封面三级智能加载体系**：
-  - 本地音频与 WebDAV 音乐全面实现“内嵌解析 > 联网匹配 > 本地/磁盘双缓存”，告别默认音符占位图；
-  - 彻底修复网易云 CDN 对移动端请求的 UA 拦截问题，网易云音源封面全部恢复秒开。
-
-### ⚡ 体验优化与修复
-- 修复「我的」页面在动态刷新时收藏/本地/下载歌曲统计数字偶尔丢失的问题；
-- 优化车载悬浮桌面歌词的触控灵敏度与记忆位置；
-- 升级编译构建流水线，全面适配最新 Impeller 渲染引擎。
+> **安装遇到问题？**
+>
+> * 老车机如果提示「无法安装」，大概率是 32 位系统，换上方的 **32 位老车机版 (arm32)** 即可。
+> * 如果设备里装的是 `v2.0.0` 之前的老版本，由于签名变更，建议先卸载旧版再安装新版。
 
 ---
 
-## 🛠️ 源码构建
+## 📝 v2.3.0 更新亮点
 
-### 环境准备
-- **Flutter SDK**：`^3.11.5`
-- **JDK**：`17`
-- **Android SDK & NDK**：`API 26 ~ 34`，NDK `28.x`
-- **Rust 工具链**（仅在修改 `rust/` 原生引擎时需要，常规构建已内置预编译 so）
+* **下载自带封面歌词**：MP3 / FLAC 自动写入封面与歌词，以前下过的歌也能批量补齐。
+* **支持 WebDAV 云盘**：直连家用 NAS 与个人网盘，自动配对同名歌词，失效曲目不卡顿。
+* **三端界面全面翻新**：车机宽屏、手机横竖屏重新排版，升级新一代渲染引擎更跟手。
+* **封面加载提速修复**：优化移动端封面获取与本地双缓存，歌单列表滑动更顺畅。
 
-### 一键构建 (推荐)
-在 Windows 环境下，直接使用工程附带的构建脚本：
-
-```powershell
-# 语法: .\build_apk.ps1 [impeller|skia] [release|debug] [arm64|arm32]
-# 默认构建推荐的 64 位 Impeller Release 包:
-powershell -ExecutionPolicy Bypass -File .\build_apk.ps1 impeller release arm64
-
-# 为老旧车机构建 32 位 Skia Release 包:
-powershell -ExecutionPolicy Bypass -File .\build_apk.ps1 skia release arm32
-```
-
-构建完成后产物位于：`build\app\outputs\flutter-apk\app-<renderer>-release.apk`。
+完整更新记录请查看 [GitHub Releases](https://github.com/e-cells/E-cells-Music/releases)。
 
 ---
 
-## 🙏 致谢
+## 📄 开源协议与免责声明
 
-本项目的诞生与成长离不开开源社区的无私奉献，特向以下项目及作者致以崇高的敬意：
-
-- [时音 APP (shiyin-music)](https://github.com/bamboostrip/shiyin-music) —— 优秀的现代化车机播放器基石（作者 bamboostrip）；
-- [kgka_Music_hl](https://github.com/umr-xiaomai/kgka_Music_hl) —— 灵感与底层协议先驱；
-- [SuperLyricApi](https://github.com/HChenX/SuperLyricApi) —— 优雅的车载系统级歌词广播解决方案；
-- 以及 Flutter / Rust 开源生态中所有杰出的库贡献者。
-
----
-
-## 📄 免责声明
-
-1. 本项目仅供编程学习、技术研究与车载人机交互探索使用；
-2. 播放器涉及的所有音乐、音频流、图片、歌词等版权均归属于原版权方或对应平台；
-3. 请于测试体验后 24 小时内自行删除，请支持并购买正版音乐。
-
----
-
-<div align="center">
-  <sub>Made with ❤️ for drivers and music lovers everywhere.</sub>
-</div>
+* 本项目基于 **GPL-3.0** 协议开源免费。
+* **免责声明**：本项目为开源技术学习与车载交互探索作品，不存储任何音频资源。所涉音乐、图片与歌词版权均归原版权方所有，请支持正版音乐。

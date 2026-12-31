@@ -6,14 +6,17 @@
 
 **为车机与移动终端而生的全能音乐播放器 · 懂你的每一首热爱**
 
+[![官网](https://img.shields.io/badge/官网-e--cells.github.io-EC4141?style=for-the-badge&logo=safari&logoColor=white)](https://e-cells.github.io/E-cells-Music/)
 [![Release Version](https://img.shields.io/badge/Release-v2.3.0-FF6A00?style=for-the-badge&logo=android)](https://github.com/e-cells/E-cells-Music/releases)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter)](https://flutter.dev)
 [![Engine](https://img.shields.io/badge/Engine-Impeller%20%7C%20Skia-4285F4?style=for-the-badge)](https://flutter.dev)
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20%7C%20Linux-3DDC84?style=for-the-badge&logo=android)](https://github.com/e-cells/E-cells-Music)
-[![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=for-the-badge)](LICENSE)
+![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=for-the-badge)
 
 <p align="center">
+  <a href="https://e-cells.github.io/E-cells-Music/">官网</a> •
   <a href="#-核心亮点">核心亮点</a> •
+  <a href="#-软件截图">软件截图</a> •
   <a href="#-功能全景">功能全景</a> •
   <a href="#-下载与安装">下载安装</a> •
   <a href="#-v230-更新日志">更新日志</a> •
@@ -46,6 +49,20 @@
 | 下载自动内嵌 **ID3v2 / FLAC 封面与歌词**<br>同步生成同名 **`.lrc` 外挂歌词**<br>老车机 U 盘直插 100% 稳定读取 | 内嵌封面解析优先<br>云端高清艺术封面自动匹配<br>内存与磁盘双层 LRU 闪电加载 | **10 段图形均衡器**与低音增强<br>空间虚拟环绕声与无级变速播放<br>**EBU R128** 响度均衡防破音 |
 
 </div>
+
+---
+
+## 📱 软件截图
+
+| 安卓端 · 发现 | 安卓端 · 沉浸播放（深色） | 安卓端 · 全屏歌词（深色） |
+| :---: | :---: | :---: |
+| <img src="docs/assets/phone-discover.webp" width="220" alt="安卓端发现页" /> | <img src="docs/assets/phone-player-dark.webp" width="220" alt="安卓端沉浸播放页" /> | <img src="docs/assets/phone-lyrics-dark.webp" width="220" alt="安卓端全屏歌词页" /> |
+
+| 桌面端 · 发现音乐 | 桌面端 · 逐字歌词 |
+| :---: | :---: |
+| <img src="docs/assets/pc-discover.webp" alt="桌面端发现音乐首页" /> | <img src="docs/assets/pc-lyrics.webp" alt="桌面端逐字歌词播放页" /> |
+
+> 更多实机截图、功能介绍与各平台下载请访问 **[官网](https://e-cells.github.io/E-cells-Music/)**。
 
 ---
 

@@ -774,6 +774,28 @@ impl KugouEngine {
             ("GET", "/youth/day/vip/upgrade") => youth::upgrade_vip(client, session).await,
 
             ("POST", "/listen/timeadd") => report::listen_time_add(client, session).await,
+            ("POST", "/report/play") => {
+                if !session.is_logged_in() {
+                    return Ok(json!({ "status": 1, "skipped": true }));
+                }
+                let mix_song_id = params
+                    .get("mix_song_id")
+                    .or_else(|| params.get("mxid"))
+                    .or_else(|| params.get("album_audio_id"))
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(0);
+                if mix_song_id <= 0 {
+                    return Ok(json!({ "status": 1, "skipped": true }));
+                }
+                let timestamp = params.get("timestamp").and_then(|s| s.parse::<i64>().ok());
+                let play_count = params
+                    .get("play_count")
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(1)
+                    .max(1);
+                report::upload_play_history(client, session, mix_song_id, timestamp, play_count)
+                    .await
+            }
 
             _ => Err(AppError::Other(format!(
                 "Unknown route: {} {}",

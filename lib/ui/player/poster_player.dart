@@ -7,15 +7,16 @@ import 'package:flutter/services.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/download_controller.dart';
 import '../../controllers/player_controller.dart';
+import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../form_factor.dart';
-import '../widgets/artwork.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/marquee_text.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/song_action_sheets.dart';
 import '../widgets/toast.dart';
 import 'lyric_views.dart';
+import 'netease_vinyl_disc.dart';
 import 'player_comment_button.dart';
 import 'player_controls.dart';
 
@@ -87,71 +88,57 @@ class _PosterPlayerPageState extends State<PosterPlayerPage>
           final horizontalPadding = compact ? 20.0 : 28.0;
 
           final maxArtworkHeight =
-              (constraints.maxHeight * (compact ? 0.34 : 0.42)).clamp(
+              (constraints.maxHeight * (compact ? 0.36 : 0.42)).clamp(
                 130.0,
-                330.0,
+                300.0,
               );
           final artworkMaxWidth = math.min(
             constraints.maxWidth - horizontalPadding * 2,
             maxArtworkHeight,
           );
 
-          final cover = GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              HapticFeedback.lightImpact();
-              widget.onCoverTap?.call();
+          final cover = AnimatedBuilder(
+            animation: ThemeController.instance,
+            builder: (context, _) {
+              final vinylMode = ThemeController.instance.vinylCoverMode;
+              final discSize = vinylMode
+                  ? (artworkMaxWidth * 0.90).clamp(120.0, 268.0)
+                  : artworkMaxWidth;
+              return Hero(
+                tag: 'player_cover',
+                child: NeteaseVinylDisc(
+                  coverUrl: widget.song.coverUrl,
+                  playing: widget.player.isPlaying,
+                  size: discSize,
+                  vinylMode: vinylMode,
+                  showTonearm: !short,
+                  pageVisible: widget.isPageVisible,
+                  songKey: widget.song.hash,
+                  // 网易云经典交互：点击黑胶唱片直接切换至全屏歌词页；
+                  // 若未传 onLyricTap（或长按），触发更多面板。
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    if (widget.onLyricTap != null) {
+                      widget.onLyricTap!();
+                    } else {
+                      widget.onCoverTap?.call();
+                    }
+                  },
+                  onLongPress: widget.onCoverTap != null
+                      ? () {
+                          HapticFeedback.mediumImpact();
+                          widget.onCoverTap!();
+                        }
+                      : null,
+                ),
+              );
             },
-            child: Hero(
-              tag: 'player_cover',
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.40),
-                      blurRadius: 28,
-                      offset: const Offset(0, 14),
-                    ),
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: 0.06),
-                      blurRadius: 6,
-                      offset: const Offset(0, -2),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Stack(
-                    children: [
-                      Artwork(
-                        url: widget.song.coverUrl,
-                        size: double.infinity,
-                        borderRadius: 16,
-                        highRes: true,
-                      ),
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.18),
-                              width: 1.0,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           );
 
           return Padding(
             padding: EdgeInsets.fromLTRB(
               horizontalPadding,
-              compact ? 4 : 8,
+              compact ? 2 : 6,
               horizontalPadding,
               compact ? 10 : 16,
             ),
@@ -163,19 +150,13 @@ class _PosterPlayerPageState extends State<PosterPlayerPage>
                     child: Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: SizedBox.square(
-                          dimension: artworkMaxWidth,
-                          child: cover,
-                        ),
+                        child: cover,
                       ),
                     ),
                   )
                 else
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: artworkMaxWidth),
-                    child: AspectRatio(aspectRatio: 1, child: cover),
-                  ),
-                SizedBox(height: compact ? 12 : 20),
+                  Center(child: cover),
+                SizedBox(height: compact ? 10 : 16),
                 PosterSongInfoRow(
                   song: widget.song,
                   player: widget.player,
@@ -297,8 +278,8 @@ class PosterSongInfoRow extends StatelessWidget {
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   color: liked
-                      ? Colors.redAccent
-                      : Colors.white.withValues(alpha: likeEnabled ? .7 : .3),
+                      ? const Color(0xFFEC4141)
+                      : Colors.white.withValues(alpha: likeEnabled ? .75 : .3),
                 ),
               ),
             );

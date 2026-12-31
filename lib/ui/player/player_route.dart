@@ -4,6 +4,7 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../form_factor.dart';
+import '../pages/personal_fm_page.dart' show DesktopFmPageRoute;
 import '../pages/player_page.dart';
 
 class PlayerPageRoute<T> extends PageRouteBuilder<T> {
@@ -80,7 +81,10 @@ bool popPlayerRouteIfTop(BuildContext context) {
   var topIsPlayer = false;
   // 仅访问栈顶路由做类型判断：谓词恒真 → 不触发任何真正 pop。
   rootNav.popUntil((route) {
-    topIsPlayer = route is PlayerPageRoute || route is DesktopPlayerPageRoute;
+    topIsPlayer =
+          route is PlayerPageRoute ||
+          route is DesktopPlayerPageRoute ||
+          route is DesktopFmPageRoute;
     return true;
   });
   if (topIsPlayer) {

@@ -6,6 +6,8 @@ import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../services/identify_service.dart';
 import '../../services/music_api.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 import '../pages/identify_page.dart';
 import '../pages/search_page.dart';
 import 'app_search_field.dart';
@@ -151,7 +153,7 @@ class HomeCollapsibleHeaderDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final palette = context.ncPalette;
     final progress = (maxExtent > minExtent)
         ? (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0)
         : 0.0;
@@ -161,17 +163,11 @@ class HomeCollapsibleHeaderDelegate extends SliverPersistentHeaderDelegate {
     final isTransparent =
         scaffoldBg == Colors.transparent || scaffoldBg.a == 0;
     final effectiveBgColor = isTransparent
-        ? (isDark ? const Color(0xFF06070A) : Colors.white)
-            .withValues(alpha: 0.85 * progress)
-        : scaffoldBg;
+        ? palette.bgSurface.withValues(alpha: 0.90 * progress)
+        : palette.bgSurface;
 
     final effectiveOffset = shrinkOffset.clamp(0.0, maxExtent - minExtent);
 
-    // 拦截横向拖动：顶栏（搜索框 + 标签栏）是跨 tab 的"固定顶区"，
-    // 按住它左右滑不应穿透到底层 PageView 触发切页——只有下方内容区
-    // 可以横向滑动切页。子级 GestureDetector 的横向拖动识别器在手势
-    // 竞技场中先于父级 PageView 的滚动识别器声明胜利；只声明横向，
-    // 垂直滚动的收折/展开行为不受影响。
     return GestureDetector(
       onHorizontalDragStart: (_) {},
       child: ClipRect(
@@ -179,23 +175,11 @@ class HomeCollapsibleHeaderDelegate extends SliverPersistentHeaderDelegate {
         decoration: BoxDecoration(
           color: effectiveBgColor,
           border: Border(
-            bottom: progress > 0
-                ? BorderSide(
-                    color: theme.colorScheme.outlineVariant
-                        .withValues(alpha: 0.3 * progress),
-                    width: 0.5,
-                  )
-                : BorderSide.none,
+            bottom: BorderSide(
+              color: palette.borderHairline,
+              width: AppBorder.hairline,
+            ),
           ),
-          boxShadow: progress > 0
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05 * progress),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
         ),
         child: Stack(
           children: [
@@ -423,8 +407,8 @@ class HomeCapsuleTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final textScaler = MediaQuery.textScalerOf(context);
     final tabWidths = <double>[
@@ -437,9 +421,6 @@ class HomeCapsuleTabBar extends StatelessWidget {
     }
     final totalWidth = tabOffsets.last + tabWidths.last;
 
-    const capsuleHeight = 30.0;
-    final topOffset = (height - capsuleHeight) / 2;
-
     Widget buildBar(double p) {
       // 任意相邻两 tab 之间线性插值（p 已被 clamp 在 [0, tabs.length-1]）。
       final i = p.floor().clamp(0, tabs.length - 1);
@@ -447,28 +428,25 @@ class HomeCapsuleTabBar extends StatelessWidget {
       final t = (p - i).clamp(0.0, 1.0);
       final currentLeft = tabOffsets[i] + (tabOffsets[next] - tabOffsets[i]) * t;
       final currentWidth = tabWidths[i] + (tabWidths[next] - tabWidths[i]) * t;
+      // 网易云经典红下划线短条（PC 端 `.tab-btn.active::after` 同风格）
+      const indicatorWidth = 22.0;
+      final indicatorLeft = currentLeft + (currentWidth - indicatorWidth) / 2;
 
       return SizedBox(
         width: totalWidth,
         height: height,
         child: Stack(
           children: [
-            // 滑动背景胶囊（与手势实时联动）
+            // 底部跟随滑动的网易云经典红短条指示器
             Positioned(
-              left: currentLeft,
-              top: topOffset,
-              width: currentWidth,
-              height: capsuleHeight,
-              child: Container(
+              left: indicatorLeft,
+              bottom: 2,
+              width: indicatorWidth,
+              height: 2.8,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(
-                    alpha: isDark ? 0.22 : 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(capsuleHeight / 2),
-                  border: Border.all(
-                    color: colorScheme.primary.withValues(alpha: 0.22),
-                    width: 1.0,
-                  ),
+                  color: palette.accent,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
@@ -486,14 +464,15 @@ class HomeCapsuleTabBar extends StatelessWidget {
                         child: Text(
                           tabs[i],
                           style: TextStyle(
-                            fontSize: _labelFontSize,
+                            fontSize: (p - i).abs() < 0.5
+                                ? _labelFontSize + 0.5
+                                : _labelFontSize,
                             fontWeight: (p - i).abs() < 0.5
                                 ? FontWeight.w800
                                 : FontWeight.w600,
                             color: Color.lerp(
-                              colorScheme.onSurfaceVariant
-                                  .withValues(alpha: 0.85),
-                              colorScheme.primary,
+                              palette.textSecondary,
+                              palette.textPrimary,
                               (1.0 - (p - i).abs()).clamp(0.0, 1.0),
                             ),
                           ),

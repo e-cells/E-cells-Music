@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 import 'artwork.dart';
 import 'marquee_text.dart';
 import 'now_playing_badge.dart';
 
-/// 移动端统一歌曲行（歌单 / 搜索结果 / 歌手页共用；桌面端表格不动）。
+/// 移动端网易云经典统一歌曲行（歌单 / 搜索结果 / 歌手页 / 本地 / 下载共用）。
 ///
-/// 扁平无卡片：常态透明、无边框无阴影，行间只靠呼吸间距分隔。
-/// 几何：46 封面（8 圆角）+ 15px w600 标题 + 12px 副标题 + 右侧操作槽；
-/// 播中行标题染主题色（超长跑马灯）+ 封面右下律动标 + 8% 主色底。
+/// 几何：可选左侧等宽序号（播中态转红喇叭/声波）+ 44 封面（6 圆角+发丝边）+
+/// 14.5px w600 标题 + 12px 副标题（带经典 1px 描边角标）+ 右侧操作槽；
+/// 播中行标题染网易云红并附极淡红晕底（`accentSoft`）。
 class AppSongRow extends StatefulWidget {
   const AppSongRow({
     super.key,
@@ -19,6 +21,7 @@ class AppSongRow extends StatefulWidget {
     required this.onTap,
     this.subtitle,
     this.leading,
+    this.index,
     this.trailing = const [],
     this.highlighted = false,
     this.excludeSemantics = false,
@@ -33,6 +36,9 @@ class AppSongRow extends StatefulWidget {
 
   /// 前置槽（如多选复选框），为 null 时不占位。
   final Widget? leading;
+
+  /// 可选 1-based 等宽行号（PC 端 `.song-table` 风格），leading 存在时让位。
+  final int? index;
 
   /// 右侧操作槽（如更多按钮、红心）。
   final List<Widget> trailing;
@@ -50,10 +56,8 @@ class _AppSongRowState extends State<AppSongRow> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    // 歌曲行响应 player 重建，高频更新会触发 Windows AXTree 竞态崩溃，
-    // 调用方按平台决定是否排除（歌单页仅桌面平台排除；移动端保留无障碍）。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovering = true),
@@ -66,56 +70,88 @@ class _AppSongRowState extends State<AppSongRow> {
             final song = widget.song;
             final player = widget.player;
             final active = player.currentSong?.hash == song.hash;
-            final activeColor = colorScheme.primary;
+            final activeColor = palette.accent;
             final bgColor = widget.highlighted
-                ? activeColor.withValues(alpha: .10)
+                ? palette.accentSoft
                 : active
-                    ? activeColor.withValues(alpha: .08)
+                    ? palette.accentSoft
                     : _hovering
-                        ? (isDark
-                            ? Colors.white.withValues(alpha: .06)
-                            : colorScheme.surfaceContainerHighest
-                                .withValues(alpha: .5))
+                        ? palette.bgHover
                         : Colors.transparent;
             return Container(
               decoration: BoxDecoration(
                 color: bgColor,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
               child: InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: widget.onTap,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: const Duration(milliseconds: 160),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
                   ),
                   child: Row(
                     children: [
                       if (widget.leading != null) ...[
                         widget.leading!,
                         const SizedBox(width: 8),
+                      ] else if (widget.index != null) ...[
+                        SizedBox(
+                          width: 28,
+                          child: Center(
+                            child: active
+                                ? NowPlayingBadge(
+                                    active: true,
+                                    playing: player.isPlaying,
+                                    color: activeColor,
+                                    size: 14,
+                                  )
+                                : Text(
+                                    widget.index!.toString().padLeft(2, '0'),
+                                    style: AppTextStyles.tabular(
+                                      TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: palette.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                       ],
                       SizedBox.square(
-                        dimension: 46,
+                        dimension: 44,
                         child: Stack(
                           children: [
-                            Artwork(
-                              url: song.coverUrl,
-                              size: 46,
-                              borderRadius: 8,
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.coverThumb,
+                                ),
+                                border: Border.all(
+                                  color: palette.borderHairline,
+                                  width: AppBorder.hairline,
+                                ),
+                              ),
+                              child: Artwork(
+                                url: song.coverUrl,
+                                size: 44,
+                                borderRadius: AppRadius.coverThumb,
+                              ),
                             ),
-                            if (active)
+                            if (active && widget.index == null)
                               Positioned(
-                                right: 3,
-                                bottom: 3,
+                                right: 2,
+                                bottom: 2,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: colorScheme.surface
-                                        .withValues(alpha: .92),
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: palette.bgSurface
+                                        .withValues(alpha: .94),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(2),
@@ -137,23 +173,29 @@ class _AppSongRowState extends State<AppSongRow> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // 全部行都用 MarqueeText：文本放得下时它内部直接
-                            // 渲染静态 Text.rich（零动画开销），放不下才滚动。
-                            // 之前只有 active 行用跑马灯，其余长歌名一律被
-                            // ellipsis 截断。
                             MarqueeText.text(
                               song.title,
                               style: Theme.of(context)
                                   .textTheme
                                   .bodyLarge
                                   ?.copyWith(
-                                    color: active ? activeColor : null,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
+                                    color: active
+                                        ? activeColor
+                                        : palette.textPrimary,
+                                    fontWeight: active
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    fontSize: 14.5,
                                   ),
                             ),
-                            const SizedBox(height: 2),
-                            _buildSongSubtitle(context, colorScheme, active, activeColor),
+                            const SizedBox(height: 2.5),
+                            _buildSongSubtitle(
+                              context,
+                              colorScheme,
+                              palette,
+                              active,
+                              activeColor,
+                            ),
                           ],
                         ),
                       ),
@@ -172,9 +214,30 @@ class _AppSongRowState extends State<AppSongRow> {
     );
   }
 
+  Widget _buildTagPill(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 0.5),
+      margin: const EdgeInsets.only(right: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3.5),
+        border: Border.all(color: color.withValues(alpha: 0.85), width: 0.8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+          height: 1.2,
+        ),
+      ),
+    );
+  }
+
   Widget _buildSongSubtitle(
     BuildContext context,
     ColorScheme colorScheme,
+    NeteasePalette palette,
     bool active,
     Color activeColor,
   ) {
@@ -188,32 +251,17 @@ class _AppSongRowState extends State<AppSongRow> {
     } catch (_) {}
 
     final baseStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+          fontSize: 12,
           color: active
-              ? activeColor.withValues(alpha: .72)
-              : colorScheme.onSurfaceVariant,
+              ? activeColor.withValues(alpha: .78)
+              : palette.textSecondary,
         );
 
     if (isUnavailable) {
       if (hasWebDavMatch) {
         return Row(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
-              margin: const EdgeInsets.only(right: 6),
-              decoration: BoxDecoration(
-                color: colorScheme.primary.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                'WebDAV',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                  height: 1.2,
-                ),
-              ),
-            ),
+            _buildTagPill('云盘', palette.accent),
             Expanded(
               child: Text(
                 '${song.artist} · 已连接云盘音源',
@@ -227,31 +275,13 @@ class _AppSongRowState extends State<AppSongRow> {
       } else {
         return Row(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
-              margin: const EdgeInsets.only(right: 6),
-              decoration: BoxDecoration(
-                color: colorScheme.error.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                '酷狗下架',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.error,
-                  height: 1.2,
-                ),
-              ),
-            ),
+            _buildTagPill('下架', colorScheme.error),
             Expanded(
               child: Text(
-                '${song.artist} · 未存入WebDAV',
+                '${song.artist} · 暂无音源',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: baseStyle?.copyWith(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: .6),
-                ),
+                style: baseStyle?.copyWith(color: palette.textMuted),
               ),
             ),
           ],
@@ -259,26 +289,17 @@ class _AppSongRowState extends State<AppSongRow> {
       }
     }
 
-    if (song.source == SongSource.webdav) {
+    final pills = <Widget>[
+      if (song.source == SongSource.webdav)
+        _buildTagPill('云盘', colorScheme.tertiary),
+      if (song.source == SongSource.netease)
+        _buildTagPill('网易云', palette.accent),
+    ];
+
+    if (pills.isNotEmpty) {
       return Row(
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.8),
-            margin: const EdgeInsets.only(right: 6),
-            decoration: BoxDecoration(
-              color: colorScheme.tertiary.withValues(alpha: .15),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              'WebDAV',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.tertiary,
-                height: 1.2,
-              ),
-            ),
-          ),
+          ...pills,
           Expanded(
             child: Text(
               widget.subtitle ?? song.artist,

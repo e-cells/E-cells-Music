@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,7 @@ import '../services/bluetooth_lyrics_service.dart';
 import '../services/desktop_audio_filters.dart';
 import '../services/desktop_lyrics_service.dart';
 import '../services/android_lyric_service.dart';
+import '../services/lock_screen_lyric_service.dart';
 import '../services/loudness_service.dart';
 import '../services/music_api.dart';
 import '../services/music_audio_handler.dart';
@@ -148,12 +150,21 @@ const _desktopLyricsAlignmentMigratedKey =
 const _androidLyricSettingsKey = 'settings.android_lyric_settings';
 const _androidLyricSettingsVersionKey = 'settings.android_lyric_settings_version';
 const _androidLyricSettingsVersion = 1;
+// Android 锁屏歌词独立开关与外观配置（独立于桌面歌词）。
+const _lockScreenLyricsEnabledSettingKey = 'settings.lock_screen_lyrics_enabled';
+const _lockScreenLyricSettingsKey = 'settings.lock_screen_lyric_settings';
+const _lockScreenLyricSettingsVersionKey =
+    'settings.lock_screen_lyric_settings_version';
+const _lockScreenLyricSettingsVersion = 1;
 // 语音搜歌模式（易格同款）：all = 搜索结果全部入队播放 / first = 仅播首曲
 // （插到当前曲目之后，不动原队列）。
 const _voiceSearchModeSettingKey = 'settings.voice_search_mode';
 const _smartQualitySettingKey = 'settings.smart_quality_enabled';
 const _allowCellularPrecacheSettingKey = 'settings.allow_cellular_precache';
 const _autoPlayOnStartupSettingKey = 'settings.auto_play_on_startup';
+const _filterLikedInRecommendationsSettingKey =
+    'settings.filter_liked_in_recommendations';
+const _playHistoryReportThreshold = Duration(seconds: 20);
 // 开机自启播放内容：'resume' = 继续播放上次队列（默认）/ 'daily' = 每日推荐。
 const _startupPlaySourceSettingKey = 'settings.startup_play_source';
 const _autoPlayOnDeviceConnectedSettingKey =
@@ -254,6 +265,7 @@ class PlayerController extends _PlayerControllerBase
       _maybeCompleteFromPosition(value);
       _maybeStopClimaxPreview(value);
       _maybePrecacheNext(value);
+      _maybeReportPlayHistory(value);
       _maybeSyncDesktopLyricFromPosition();
       _syncSuperLyricFromPosition();
       _syncBluetoothLyricsFromPosition();
@@ -451,6 +463,9 @@ class PlayerController extends _PlayerControllerBase
     _androidLyric.setLockChangedHandler(null);
     _androidLyricHeartbeat?.cancel();
     _androidLyricHeartbeat = null;
+    _lockScreenLyric.setPlaybackActionHandler(null);
+    _lockScreenLyricHeartbeat?.cancel();
+    _lockScreenLyricHeartbeat = null;
     positionListenable.dispose();
     openLyricsSettingsRequest.dispose();
     openSongDetailRequest.dispose();
@@ -492,6 +507,7 @@ class PlayerController extends _PlayerControllerBase
     unawaited(_audioHandler.close());
     unawaited(_desktopLyrics.hide());
     unawaited(_androidLyric.hide());
+    unawaited(_lockScreenLyric.setEnabled(false));
     super.dispose();
   }
 }
@@ -527,6 +543,8 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   final DesktopLyricsService _desktopLyrics = DesktopLyricsService();
   // Android 桌面歌词（易格方案）通道客户端；PC 走上面的 Windows 桥接门面。
   final AndroidLyricService _androidLyric = AndroidLyricService();
+  // Android 锁屏歌词通道客户端（独立开关与全屏锁屏滚动歌词）。
+  final LockScreenLyricService _lockScreenLyric = LockScreenLyricService();
   final PlaybackHistoryService _historyService = PlaybackHistoryService();
   final PlaybackStatsService _statsService = PlaybackStatsService();
   final LoudnessService _loudness = LoudnessService();
@@ -584,6 +602,7 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   DateTime? _listenTimeStartedAt;
   Duration _pendingListenTime = Duration.zero;
   bool _isReportingListenTime = false;
+  String? _reportedPlayHistoryHash;
   int _seekSerial = 0;
   bool _isSeeking = false;
   bool _isScrubbing = false;
@@ -731,6 +750,7 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   bool get isAudioPrecacheAllowed =>
       allowCellularPrecache || !NetworkMonitor.instance.isCellular;
   bool autoPlayOnStartupEnabled = false;
+  bool filterLikedInRecommendations = true;
   bool hasRestoredPlaybackState = false;
 
   /// 开机自启播放内容：'resume' = 继续播放上次队列 / 'daily' = 每日推荐
@@ -757,6 +777,11 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
 
   // Android 桌面歌词（易格方案）设置与通道客户端。
   AndroidLyricSettings androidLyricSettings = const AndroidLyricSettings();
+
+  // Android 锁屏歌词独立开关与设置。
+  bool lockScreenLyricsEnabled = false;
+  LockScreenLyricSettings lockScreenLyricSettings =
+      const LockScreenLyricSettings();
 
   /// 语音搜歌模式（易格同款）：'all' = 全部结果 / 'first' = 仅播首曲。
   String voiceSearchMode = 'all';
@@ -788,6 +813,11 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   // 校准一次原生时钟锚点（防两端时钟漂移）。
   String _lastAndroidLyricKey = '';
   Timer? _androidLyricHeartbeat;
+
+  // Android 锁屏歌词：整首歌词去重键、曲目去重键与 30s 心跳校准。
+  String _lastLockScreenLyricKey = '';
+  String _lastLockScreenTrackKey = '';
+  Timer? _lockScreenLyricHeartbeat;
 
   Timer? _autoResumeTimer;
   Duration? sleepTimerRemaining;
@@ -1044,6 +1074,10 @@ abstract class _PlayerControllerBase extends ChangeNotifier {
   void _syncDesktopLyrics();
 
   void _syncDesktopKaraokeProgress();
+
+  void _pushLockScreenTrack();
+
+  Future<void> _syncLockScreenLyricsAll();
 
   Future<void> _syncDesktopLyricsVisibility();
 

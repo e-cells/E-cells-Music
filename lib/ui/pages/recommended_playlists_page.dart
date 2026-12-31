@@ -5,6 +5,7 @@ import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/music_api.dart';
+import '../../services/recommendation_freshness_service.dart';
 import '../form_factor.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/artwork.dart';
@@ -33,8 +34,10 @@ class RecommendedPlaylistsPage extends StatefulWidget {
 
 class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
   final _scrollController = ScrollController();
+  final _freshness = RecommendationFreshnessService();
   final List<PlaylistSummary> _playlists = [];
   int _page = 1;
+  int _refreshRound = 0;
   bool _isLoading = false;
   bool _isLoadingMore = false;
   bool _hasMore = true;
@@ -74,23 +77,50 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
     }
   }
 
+  Set<String> _collectedPlaylistIds() {
+    try {
+      return {
+        for (final p in widget.auth.playlists) ...[
+          if (p.id.isNotEmpty) p.id,
+          if (p.sourceGlobalId?.isNotEmpty == true) p.sourceGlobalId!,
+        ],
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<void> _loadInitial() async {
     if (_isLoading) return;
     final generation = ++_generation;
+    _refreshRound++;
+    final startPage = _freshness.computePlaylistPage(
+      refreshRound: _refreshRound,
+    );
     setState(() {
       _isLoading = true;
       _loadFailed = false;
       _loadError = null;
     });
     try {
-      final list = await widget.api.recommendedPlaylists(page: 1);
+      final results = await Future.wait([
+        widget.api.recommendedPlaylists(page: startPage),
+        _freshness.loadSeenPlaylists(),
+      ]);
       if (!mounted || generation != _generation) return;
+      final rawList = results[0] as List<PlaylistSummary>;
+      final seenPlaylists = results[1] as Map<String, String>;
+      final curated = _freshness.curateRecommendedPlaylists(
+        candidates: rawList,
+        collectedPlaylistIds: _collectedPlaylistIds(),
+        seenPlaylists: seenPlaylists,
+      );
       setState(() {
         _playlists
           ..clear()
-          ..addAll(list);
-        _page = 2;
-        _hasMore = list.isNotEmpty;
+          ..addAll(curated);
+        _page = startPage + 1;
+        _hasMore = rawList.isNotEmpty;
         _isLoading = false;
       });
     } catch (error) {
@@ -121,8 +151,16 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
           _hasMore = false;
         } else {
           final existingIds = _playlists.map((p) => p.id).toSet();
-          final newItems =
-              list.where((p) => !existingIds.contains(p.id)).toList();
+          final collectedIds = _collectedPlaylistIds()
+              .map((id) => id.toLowerCase())
+              .toSet();
+          final newItems = list
+              .where(
+                (p) =>
+                    !existingIds.contains(p.id) &&
+                    !collectedIds.contains(p.id.toLowerCase()),
+              )
+              .toList();
           if (newItems.isEmpty) {
             _hasMore = false;
           } else {
@@ -373,7 +411,7 @@ class _RecommendedPlaylistsPageState extends State<RecommendedPlaylistsPage> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: MediaQuery.paddingOf(context).bottom + 10,
+            bottom: 0,
             child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
           ),
         ],

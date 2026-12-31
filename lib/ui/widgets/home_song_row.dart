@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
+import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import 'artwork.dart';
 import 'cover_play_overlay.dart';
 import 'desktop_anchored_menu.dart';
@@ -95,17 +97,14 @@ class _HomeSongRowState extends State<HomeSongRow> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final palette = context.ncPalette;
     final isDesktop = isDesktopFormFactor;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // 桌面端使用更克制紧凑的 8px 圆角与 44px 封面，移动端使用 12px 与 48px
-    final rowRadius = BorderRadius.circular(isDesktop ? 8 : 12);
-    final coverRadius = isDesktop ? 6.0 : 8.0;
-    final coverSize = isDesktop ? 44.0 : 48.0;
+    // 统一采用 PC 端网易云经典 8px 行圆角与 6px 封面圆角
+    final rowRadius = BorderRadius.circular(AppRadius.sm);
+    const coverRadius = AppRadius.coverThumb;
+    final coverSize = isDesktop ? 44.0 : 46.0;
 
-    // 主页歌曲行响应 player 重建（播放进度/状态），高频更新会触发
-    // Windows AXTree 竞态崩溃，仅桌面平台排除语义树；移动端保留无障碍
     return ExcludeSemantics(
       excluding: isDesktopPlatform,
       child: AnimatedBuilder(
@@ -113,16 +112,10 @@ class _HomeSongRowState extends State<HomeSongRow> {
         builder: (context, _) {
           final active = widget.song.hash.isNotEmpty &&
               widget.player.currentSong?.hash == widget.song.hash;
-          final activeColor = colorScheme.primary;
-
-          final hoverBg = isDark
-              ? Colors.white.withValues(alpha: 0.07)
-              : colorScheme.surfaceContainerHigh.withValues(alpha: 0.7);
-
-          // 正在播放：仅桌面与表格行同口径加强整行底色 + 描边，避免密集
-          // 列表里“看不清在播哪一首”；移动端/车机保持透明，不整行染色。
+          final activeColor = palette.accent;
+          final hoverBg = palette.bgHover;
           final rowBg = active && isDesktop
-              ? activeColor.withValues(alpha: 0.10)
+              ? palette.accentSoft
               : (isDesktop && _hovered ? hoverBg : Colors.transparent);
 
           // 指针约定：桌面双击播放 → 整行默认箭头（封面播放键/收藏钮各自
@@ -246,8 +239,8 @@ class _HomeSongRowState extends State<HomeSongRow> {
                                 .bodyMedium
                                 ?.copyWith(
                                   color: active
-                                      ? activeColor.withValues(alpha: .72)
-                                      : colorScheme.onSurfaceVariant,
+                                      ? activeColor.withValues(alpha: .78)
+                                      : palette.textSecondary,
                                   fontWeight: FontWeight.w400,
                                   fontSize: isDesktop ? 12 : 12.5,
                                 ),
@@ -257,7 +250,6 @@ class _HomeSongRowState extends State<HomeSongRow> {
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      // 单击动作 → 手型（IconButton 默认在桌面原生解析为箭头）。
                       mouseCursor: SystemMouseCursors.click,
                       onPressed: widget.onLikeTap,
                       icon: Icon(
@@ -265,9 +257,9 @@ class _HomeSongRowState extends State<HomeSongRow> {
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         color: widget.isLiked
-                            ? Colors.redAccent
-                            : colorScheme.outline,
-                        size: isDesktop ? 20 : 22,
+                            ? palette.accent
+                            : palette.textMuted,
+                        size: isDesktop ? 19 : 20,
                       ),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -280,8 +272,11 @@ class _HomeSongRowState extends State<HomeSongRow> {
                             moreButtonContext,
                             anchor: anchorBelow(moreButtonContext),
                           ),
-                          icon: const Icon(Icons.more_horiz_rounded),
-                          iconSize: isDesktop ? 18 : 20,
+                          icon: Icon(
+                            Icons.more_vert_rounded,
+                            color: palette.textMuted,
+                          ),
+                          iconSize: isDesktop ? 18 : 19,
                           visualDensity: VisualDensity.compact,
                         );
                       },

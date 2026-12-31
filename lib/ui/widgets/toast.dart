@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../netease_theme_extension.dart';
+
 /// Toast 类型，决定图标与配色。
 enum ToastType { info, success, error }
 
@@ -140,12 +142,12 @@ class _ToastViewState extends State<_ToastView>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final (icon, accentColor) = switch (widget.type) {
-      ToastType.info => (Icons.info_outline_rounded, colorScheme.primary),
-      ToastType.success => (Icons.check_circle_rounded, const Color(0xFF24C768)),
+      ToastType.info => (Icons.info_outline_rounded, Colors.white),
+      ToastType.success => (Icons.check_circle_rounded, const Color(0xFF34D399)),
       ToastType.error => (Icons.error_outline_rounded, colorScheme.error),
     };
 
@@ -154,7 +156,7 @@ class _ToastViewState extends State<_ToastView>
       right: 0,
       bottom: MediaQuery.viewInsetsOf(context).bottom +
           MediaQuery.paddingOf(context).bottom +
-          96,
+          118,
       child: SafeArea(
         top: false,
         child: Center(
@@ -170,37 +172,35 @@ class _ToastViewState extends State<_ToastView>
                     margin: const EdgeInsets.symmetric(horizontal: 24),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 12,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: (isDark ? const Color(0xFF1F242E) : const Color(0xFFFFFFFF))
-                          .withValues(alpha: isDark ? .96 : .98),
-                      borderRadius: BorderRadius.circular(14),
+                      color: palette.toastBg.withValues(alpha: 0.94),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: .28),
-                        width: 1,
+                        color: Colors.white.withValues(alpha: 0.08),
+                        width: 0.8,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: isDark ? .45 : .14),
-                          blurRadius: 22,
-                          offset: const Offset(0, 8),
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 18,
+                          offset: const Offset(0, 6),
                         ),
                       ],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(icon, size: 20, color: accentColor),
-                        const SizedBox(width: 10),
+                        Icon(icon, size: 17, color: accentColor),
+                        const SizedBox(width: 8),
                         Flexible(
                           child: Text(
                             widget.message,
                             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF1A1F2B),
-                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                   height: 1.35,
                                 ),
                           ),

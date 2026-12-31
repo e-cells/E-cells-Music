@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/liquid_glass_ui.dart';
 import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/download_controller.dart';
@@ -19,6 +20,7 @@ import 'mv_collection_page.dart';
 import 'playback_history_page.dart';
 import 'playlist_detail_page.dart';
 import 'settings_page.dart';
+import 'user_center_page.dart';
 import 'local_songs_page.dart';
 import '../../controllers/local_music_controller.dart';
 import '../../controllers/webdav_controller.dart';
@@ -368,51 +370,96 @@ class LibraryPageState extends State<LibraryPage> {
               return CustomScrollView(
                 controller: _scrollController,
                 slivers: [
-                  // 1. 顶部 Header
+                  // 1. 顶部 Header（含一键深浅切换 + 设置入口，对齐 PC 端顶栏）
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 12, 0),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 10, 0),
                       child: Row(
                         children: [
                           Expanded(
                             child: Text(
-                              '我的',
+                              '我的音乐',
                               style: Theme.of(context).textTheme.headlineSmall
                                   ?.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 20,
+                                    letterSpacing: -0.2,
                                   ),
                             ),
                           ),
-                          if (!(_isLandscape(context) && widget.theme.carModeEnabled))
+                          if (!(_isLandscape(context) && widget.theme.carModeEnabled)) ...[
+                            IconButton(
+                              tooltip: Theme.of(context).brightness == Brightness.dark
+                                  ? '切换浅色模式'
+                                  : '切换深色模式',
+                              mouseCursor: SystemMouseCursors.click,
+                              onPressed: () => widget.theme.toggleDarkLight(
+                                Theme.of(context).brightness,
+                              ),
+                              icon: Icon(
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? Icons.light_mode_outlined
+                                    : Icons.dark_mode_outlined,
+                              ),
+                              iconSize: 21,
+                              color: context.ncPalette.textSecondary,
+                              visualDensity: VisualDensity.compact,
+                            ),
                             IconButton(
                               tooltip: '设置',
                               mouseCursor: SystemMouseCursors.click,
                               onPressed: _openSettings,
-                              icon: const Icon(Icons.settings_rounded),
-                              iconSize: 22,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              icon: const Icon(Icons.settings_outlined),
+                              iconSize: 21,
+                              color: context.ncPalette.textSecondary,
                               visualDensity: VisualDensity.compact,
                             ),
+                          ],
                         ],
                       ),
                     ),
                   ),
 
-                  // 2. 用户资料头部（同款用户区域）：点击弹出账号切换面板
+                  // 2. 用户资料头部：极简发丝卡，已登录直达用户中心（对齐 PC 端 UserCenterView）
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => showAccountSwitcherSheet(
-                            context,
-                            auth: widget.auth,
-                            api: widget.api,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: context.ncPalette.bgSurface,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          border: Border.all(
+                            color: context.ncPalette.borderHairline,
+                            width: AppBorder.hairline,
                           ),
-                          child: _UserProfileHeader(auth: widget.auth),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(AppRadius.card),
+                            onTap: () {
+                              if (widget.auth.isLoggedIn) {
+                                UserCenterPage.open(
+                                  context,
+                                  api: widget.api,
+                                  auth: widget.auth,
+                                );
+                              } else {
+                                showAccountSwitcherSheet(
+                                  context,
+                                  auth: widget.auth,
+                                  api: widget.api,
+                                );
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              child: _UserProfileHeader(auth: widget.auth),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -685,8 +732,8 @@ class LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
 
-                  // 底部安全留白，避免内容被悬浮黑胶底栏遮挡
-                  const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                  // 底部适度留白（实底吸底栏不再遮挡内容）
+                  const SliverToBoxAdapter(child: SizedBox(height: 28)),
                 ],
               );
             },
@@ -1047,24 +1094,7 @@ class _QuickHubTileState extends State<_QuickHubTile> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-
-    final primaryColor = widget.gradientColors.last;
-    final cardBgColor = isDark
-        ? (_isHovered
-            ? Colors.white.withValues(alpha: .10)
-            : Colors.white.withValues(alpha: .06))
-        : (_isHovered
-            ? Colors.white
-            : Colors.white.withValues(alpha: .85));
-    final cardBorderColor = isDark
-        ? (_isHovered
-            ? Colors.white.withValues(alpha: .24)
-            : Colors.white.withValues(alpha: .12))
-        : (_isHovered
-            ? primaryColor.withValues(alpha: .35)
-            : Colors.white.withValues(alpha: .92));
+    final palette = context.ncPalette;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1076,60 +1106,34 @@ class _QuickHubTileState extends State<_QuickHubTile> {
         onTapCancel: () => setState(() => _isPressed = false),
         onTap: widget.onTap,
         child: AnimatedScale(
-          scale: _isPressed ? 0.95 : (_isHovered ? 1.015 : 1.0),
-          duration: const Duration(milliseconds: 140),
+          scale: _isPressed ? 0.97 : 1.0,
+          duration: const Duration(milliseconds: 120),
           curve: Curves.easeOutCubic,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
+            duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutCubic,
-            height: 68,
+            height: 64,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: cardBgColor,
-              borderRadius: BorderRadius.circular(16),
+              color: _isHovered ? palette.bgHover : palette.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
               border: Border.all(
-                color: cardBorderColor,
-                width: _isHovered ? 1.3 : 1.1,
+                color: _isHovered ? palette.accent : palette.borderHairline,
+                width: AppBorder.hairline,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: isDark
-                      ? Colors.black.withValues(alpha: _isHovered ? .35 : .20)
-                      : (_isHovered
-                          ? const Color(0x18000000)
-                          : const Color(0x0C000000)),
-                  blurRadius: _isHovered ? 14 : 10,
-                  offset: Offset(0, _isHovered ? 4 : 3),
-                ),
-              ],
             ),
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: widget.gradientColors,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withValues(
-                          alpha: _isHovered
-                              ? (isDark ? .55 : .40)
-                              : (isDark ? .40 : .30),
-                        ),
-                        blurRadius: _isHovered ? 10 : 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    color: palette.accentSoft,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(widget.icon, color: Colors.white, size: 22),
+                  child: Icon(widget.icon, color: palette.accent, size: 20),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1137,10 +1141,10 @@ class _QuickHubTileState extends State<_QuickHubTile> {
                     children: [
                       Text(
                         widget.title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          letterSpacing: -0.2,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: palette.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1148,10 +1152,13 @@ class _QuickHubTileState extends State<_QuickHubTile> {
                       const SizedBox(height: 2),
                       Text(
                         widget.subtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
+                        style: AppTextStyles.tabular(
+                          theme.textTheme.bodySmall?.copyWith(
+                                color: palette.textMuted,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ) ??
+                              const TextStyle(fontSize: 11.5),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1272,7 +1279,6 @@ class _CloudDriveSectionItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
 
     return LiquidGlassCard(
       borderRadius: AppRadius.lg,
@@ -1289,24 +1295,17 @@ class _CloudDriveSectionItem extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF68B0FB), Color(0xFF3378FF)],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF3378FF).withValues(alpha: isDark ? .40 : .30),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    color: context.ncPalette.accentSoft,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.cloud_rounded, color: Colors.white, size: 22),
+                  child: Icon(
+                    Icons.cloud_outlined,
+                    color: context.ncPalette.accent,
+                    size: 21,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

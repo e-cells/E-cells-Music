@@ -250,6 +250,7 @@ mixin _PlayerDesktop on _PlayerControllerBase {
     // Android（易格方案）：整首歌词交给原生引擎（带去重），不再逐句推送。
     if (!isDesktopFormFactor) {
       _pushAndroidLyrics();
+      _pushLockScreenLyrics();
       return;
     }
 
@@ -306,12 +307,200 @@ mixin _PlayerDesktop on _PlayerControllerBase {
     );
   }
 
+  /// Android 锁屏歌词：是否支持（仅 Android 移动端）。
+  bool get isLockScreenLyricsSupported =>
+      !isDesktopFormFactor && LockScreenLyricService.isSupportedPlatform;
+
+  Future<bool> checkLockScreenLyricsPermission() =>
+      _lockScreenLyric.checkPermission();
+
+  Future<void> requestLockScreenLyricsPermission() async {
+    if (!isLockScreenLyricsSupported) return;
+    await _lockScreenLyric.requestPermission();
+  }
+
+  /// 独立开关 Android 锁屏歌词（不依赖桌面歌词）。
+  Future<void> setLockScreenLyricsEnabled(bool enabled) async {
+    if (lockScreenLyricsEnabled == enabled) return;
+    lockScreenLyricsEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_lockScreenLyricsEnabledSettingKey, enabled);
+    notifyListeners();
+
+    if (enabled) {
+      final hasPermission = await checkLockScreenLyricsPermission();
+      if (!hasPermission) {
+        debugPrint('[易格][锁屏歌词] 开启失败：checkPermission=false');
+        lockScreenLyricsEnabled = false;
+        await prefs.setBool(_lockScreenLyricsEnabledSettingKey, false);
+        notifyListeners();
+        await requestLockScreenLyricsPermission();
+        return;
+      }
+      await _syncLockScreenLyricsAll();
+    } else {
+      _lockScreenLyricHeartbeat?.cancel();
+      _lockScreenLyricHeartbeat = null;
+      _lastLockScreenLyricKey = '';
+      _lastLockScreenTrackKey = '';
+      await _lockScreenLyric.setEnabled(false);
+    }
+  }
+
+  /// Android 锁屏歌词外观设置落盘并实时下发原生。
+  Future<void> updateLockScreenLyricSettings(
+    LockScreenLyricSettings settings,
+  ) async {
+    lockScreenLyricSettings = settings;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _lockScreenLyricSettingsKey,
+      jsonEncode(settings.toMap()),
+    );
+    await prefs.setInt(
+      _lockScreenLyricSettingsVersionKey,
+      _lockScreenLyricSettingsVersion,
+    );
+    notifyListeners();
+    await _lockScreenLyric.updateSettings(settings);
+  }
+
+  /// 开启或冷启动恢复后，一次性同步锁屏歌词开关、设置、曲目、歌词与播放状态。
+  @override
+  Future<void> _syncLockScreenLyricsAll() async {
+    if (isDesktopFormFactor) return;
+    if (!lockScreenLyricsEnabled) {
+      await _lockScreenLyric.setEnabled(false);
+      return;
+    }
+    // 冷启动恢复时重新校验悬浮窗权限：若用户已在系统设置中撤销权限，自动回退开关避免状态失真。
+    final hasPermission = await checkLockScreenLyricsPermission();
+    if (!hasPermission) {
+      debugPrint('[易格][锁屏歌词] 冷启动恢复失败：悬浮窗权限已被撤销，自动关闭开关');
+      lockScreenLyricsEnabled = false;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_lockScreenLyricsEnabledSettingKey, false);
+      await _lockScreenLyric.setEnabled(false);
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    await _lockScreenLyric.updateSettings(lockScreenLyricSettings);
+    await _lockScreenLyric.setEnabled(true);
+    _lastLockScreenTrackKey = '';
+    _lastLockScreenLyricKey = '';
+    _pushLockScreenTrack();
+    _pushLockScreenLyrics();
+    _syncLockScreenPlayState();
+  }
+
+  /// 设置页「全屏实时预览」入口：下发当前外观、曲目与歌词快照后拉起原生锁屏预览页。
+  Future<void> previewLockScreenLyrics() async {
+    if (!isLockScreenLyricsSupported) return;
+    await _lockScreenLyric.updateSettings(lockScreenLyricSettings);
+    final song = currentSong;
+    await _lockScreenLyric.updateTrack(
+      title: song?.title ?? '晴天',
+      artist: song?.artist ?? '周杰伦',
+      coverUrl: song?.coverUrl,
+    );
+    await _lockScreenLyric.loadLyrics(
+      lines: [
+        for (final l in lyrics)
+          {
+            'timeMs': l.time.inMilliseconds,
+            'text': l.text,
+            'translation': l.translation ?? '',
+          },
+      ],
+      positionMs: lyricPosition.inMilliseconds,
+      isPlaying: isPlaying,
+      playbackSpeed: playbackSpeed,
+    );
+    await _lockScreenLyric.showPreview();
+  }
+
+  @override
+  void _pushLockScreenTrack() {
+    if (isDesktopFormFactor || !lockScreenLyricsEnabled) return;
+    final song = currentSong;
+    final title = song?.title ?? '';
+    final artist = song?.artist ?? '';
+    final cover = song?.coverUrl;
+    final key = '${song?.hash}|$title|$artist|$cover';
+    if (key == _lastLockScreenTrackKey) return;
+    _lastLockScreenTrackKey = key;
+    unawaited(
+      _lockScreenLyric.updateTrack(
+        title: title,
+        artist: artist,
+        coverUrl: cover,
+      ),
+    );
+  }
+
+  void _pushLockScreenLyrics() {
+    if (isDesktopFormFactor || !lockScreenLyricsEnabled) return;
+    final key =
+        '${currentSong?.hash}|${lyrics.length}|'
+        '${lyrics.take(3).map((l) => l.text).join('|')}';
+    if (key == _lastLockScreenLyricKey) return;
+    _lastLockScreenLyricKey = key;
+    unawaited(
+      _lockScreenLyric.loadLyrics(
+        lines: [
+          for (final l in lyrics)
+            {
+              'timeMs': l.time.inMilliseconds,
+              'text': l.text,
+              'translation': l.translation ?? '',
+            },
+        ],
+        positionMs: lyricPosition.inMilliseconds,
+        isPlaying: isPlaying,
+        playbackSpeed: playbackSpeed,
+      ),
+    );
+  }
+
+  void _syncLockScreenPlayState() {
+    if (isDesktopFormFactor) return;
+    if (!lockScreenLyricsEnabled) {
+      _lockScreenLyricHeartbeat?.cancel();
+      _lockScreenLyricHeartbeat = null;
+      return;
+    }
+    unawaited(
+      _lockScreenLyric.setPlaybackState(
+        isPlaying: isPlaying,
+        positionMs: lyricPosition.inMilliseconds,
+        playbackSpeed: playbackSpeed,
+      ),
+    );
+    if (isPlaying) {
+      _lockScreenLyricHeartbeat ??= Timer.periodic(
+        const Duration(seconds: 30),
+        (_) {
+          if (!lockScreenLyricsEnabled || !isPlaying) return;
+          unawaited(
+            _lockScreenLyric.calibratePosition(
+              positionMs: lyricPosition.inMilliseconds,
+            ),
+          );
+        },
+      );
+    } else {
+      _lockScreenLyricHeartbeat?.cancel();
+      _lockScreenLyricHeartbeat = null;
+    }
+  }
+
   void _syncDesktopPlayState() {
     if (isDesktopFormFactor) {
       if (!_shouldShowDesktopLyrics) return;
       _desktopLyrics.updatePlayState(isPlaying: isPlaying);
       return;
     }
+    _syncLockScreenPlayState();
     // Android（易格方案）：重锚时间基准并启停原生调度；播放中额外挂
     // 30s 心跳校准（易格同款：防 Flutter 与原生两端时钟漂移）。
     if (!desktopLyricsEnabled) {
@@ -519,6 +708,8 @@ mixin _PlayerDesktop on _PlayerControllerBase {
     // 行），这里同步 Dart 状态与持久化，设置页开关随动；随后
     // updateSettings 回推原生时 applySettings 的变更守卫会跳过，不回环。
     _androidLyric.setLockChangedHandler(_handleAndroidLyricLockChanged);
+    // Android 锁屏歌词页播控按钮（上一首 / 播放暂停 / 下一首）：复用统一播控分发。
+    _lockScreenLyric.setPlaybackActionHandler(_handleDesktopLyricsPlaybackAction);
   }
 
   /// Android 悬浮窗锁定按钮触发的锁定变更（原生 → Dart 单向通知）。

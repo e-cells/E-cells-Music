@@ -552,8 +552,12 @@ class LoudnessService {
     _abortVolumeRamp();
     final maxVolume = _platformMaxVolume;
     final clampedTarget = targetVolume.clamp(0.0, maxVolume);
+    if (instant) {
+      await audioPlayer.setVolume(clampedTarget);
+      return;
+    }
     final current = audioPlayer.volume;
-    if (instant || (current - clampedTarget).abs() < 0.002) {
+    if ((current - clampedTarget).abs() < 0.002) {
       await audioPlayer.setVolume(clampedTarget);
       return;
     }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 
 /// 字号档位对应的中文文案。
 ///
@@ -19,14 +21,15 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 7),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: palette.textSecondary,
           fontWeight: isDesktopFormFactor ? FontWeight.w600 : FontWeight.w900,
-          fontSize: 15,
+          fontSize: 12.5,
           letterSpacing: 0.2,
         ),
       ),
@@ -41,28 +44,19 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.ncPalette;
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: .06) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: .10)
-              : Colors.white.withValues(alpha: .92),
-          width: 1.1,
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         clipBehavior: Clip.antiAlias,
         child: Column(mainAxisSize: MainAxisSize.min, children: children),
       ),
@@ -261,9 +255,7 @@ class SettingsDivider extends StatelessWidget {
     return Divider(
       height: 1,
       indent: 64,
-      color: Theme.of(
-        context,
-      ).colorScheme.outlineVariant.withValues(alpha: .24),
+      color: context.ncPalette.borderHairline,
     );
   }
 }

@@ -26,6 +26,9 @@ class ThemeController extends ChangeNotifier {
 
   // ===== SharedPreferences keys =====
   static const _seedColorKey = 'theme.seed_color';
+  static const _themeModeKey = 'theme.theme_mode';
+  static const _vinylCoverModeKey = 'theme.vinyl_cover_mode';
+  static const _neteaseSkinMigratedKey = 'theme.v3_netease_skin_migrated';
   static const _bgEnabledKey = 'theme.bg_enabled';
   static const _bgImagePathKey = 'theme.bg_image_path';
   static const _bgOpacityKey = 'theme.bg_opacity';
@@ -33,29 +36,38 @@ class ThemeController extends ChangeNotifier {
   static const _carModeEnabledKey = 'theme.car_mode_enabled';
   static const _fontScaleKey = 'theme.font_scale';
 
+  /// 旧版本默认种子色（拾音金 / 早期经典蓝），用于首次升级自动迁移至网易云经典红。
+  static const _legacyDefaultSeedColors = <Color>[
+    Color(0xFFF6A200),
+    Color(0xFF1478FF),
+  ];
+
   /// 全局字体大小档位（1.0 = 标准，1.1 = 大，1.2 = 特大）。
   static const fontScaleOptions = [1.0, 1.1, 1.2];
 
   /// 车机模式下文字放大倍数（远距离观看更清晰）。
   static const double carModeFontScaleFactor = 1.12;
 
-  /// 预设种子色列表（首位即默认配色）。
+  /// 预设皮肤/种子色列表（首位即默认配色，前三位与 PC 端官方皮肤完全对齐）。
   static const presetColors = <_PresetColor>[
+    _PresetColor(name: '网易云红', color: Color(0xFFEC4141)),
+    _PresetColor(name: '酷狗蓝', color: Color(0xFF009AF3)),
+    _PresetColor(name: '易格橙', color: Color(0xFFFF6A00)),
     _PresetColor(name: '拾音金', color: Color(0xFFF6A200)),
     _PresetColor(name: '经典蓝', color: Color(0xFF1478FF)),
-    _PresetColor(name: '酷狗红', color: Color(0xFFFF2D55)),
     _PresetColor(name: '清新绿', color: Color(0xFF24C768)),
     _PresetColor(name: '优雅紫', color: Color(0xFF8B5CF6)),
-    _PresetColor(name: '暖阳橙', color: Color(0xFFF59E0B)),
     _PresetColor(name: '樱花粉', color: Color(0xFFEC4899)),
     _PresetColor(name: '天际青', color: Color(0xFF06B6D4)),
     _PresetColor(name: '石墨灰', color: Color(0xFF64748B)),
   ];
 
-  /// 项目默认种子色（新 Logo 金）。
-  static const defaultSeedColor = Color(0xFFF6A200);
+  /// 项目默认种子色（网易云经典红，对齐 PC 端 app.css）。
+  static const defaultSeedColor = Color(0xFFEC4141);
 
   Color _seedColor = defaultSeedColor;
+  ThemeMode _themeMode = ThemeMode.system;
+  bool _vinylCoverMode = true;
   bool _backgroundEnabled = false;
   String? _backgroundImagePath;
   double _backgroundOpacity = 0.15;
@@ -70,6 +82,8 @@ class ThemeController extends ChangeNotifier {
   bool? _lastAppliedCarModeEnabled;
 
   Color get seedColor => _seedColor;
+  ThemeMode get themeMode => _themeMode;
+  bool get vinylCoverMode => _vinylCoverMode;
   bool get backgroundEnabled => _backgroundEnabled;
   String? get backgroundImagePath => _backgroundImagePath;
   double get backgroundOpacity => _backgroundOpacity;
@@ -99,9 +113,29 @@ class ThemeController extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final colorValue = prefs.getInt(_seedColorKey);
+    final migrated = prefs.getBool(_neteaseSkinMigratedKey) ?? false;
     if (colorValue != null) {
-      _seedColor = Color(colorValue);
+      final loaded = Color(colorValue);
+      // 一次性升级迁移：若老用户停留在旧默认色（拾音金 / 早期经典蓝），自动升级为网易云经典红；
+      // 主动选过其他自定义色的用户予以保留。
+      if (!migrated && _legacyDefaultSeedColors.contains(loaded)) {
+        _seedColor = defaultSeedColor;
+        await prefs.setInt(_seedColorKey, defaultSeedColor.toARGB32());
+      } else {
+        _seedColor = loaded;
+      }
     }
+    if (!migrated) {
+      await prefs.setBool(_neteaseSkinMigratedKey, true);
+    }
+
+    final storedMode = prefs.getString(_themeModeKey);
+    _themeMode = switch (storedMode) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    _vinylCoverMode = prefs.getBool(_vinylCoverModeKey) ?? true;
     _backgroundEnabled = prefs.getBool(_bgEnabledKey) ?? false;
     _backgroundImagePath = prefs.getString(_bgImagePathKey);
     _landscapeEnabled = prefs.getBool(_landscapeEnabledKey) ?? false;
@@ -135,6 +169,31 @@ class ThemeController extends ChangeNotifier {
     _seedColor = color;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_seedColorKey, color.toARGB32());
+    notifyListeners();
+  }
+
+  /// 设置明暗模式（跟随系统 / 浅色 / 深色）。
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, mode.name);
+    notifyListeners();
+  }
+
+  /// 快捷切换浅色 / 深色模式（基于当前实际渲染亮度反切）。
+  Future<void> toggleDarkLight(Brightness currentBrightness) {
+    return setThemeMode(
+      currentBrightness == Brightness.dark ? ThemeMode.light : ThemeMode.dark,
+    );
+  }
+
+  /// 设置播放页默认封面形态（true = 经典黑胶唱片，false = 方形专辑封面）。
+  Future<void> setVinylCoverMode(bool enabled) async {
+    if (_vinylCoverMode == enabled) return;
+    _vinylCoverMode = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_vinylCoverModeKey, enabled);
     notifyListeners();
   }
 

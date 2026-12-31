@@ -248,4 +248,53 @@ mixin _MusicApiSearch on _MusicApiBase, _MusicApiArtist {
         .where((song) => song.hash.isNotEmpty)
         .toList();
   }
+
+  /// 搜索网易云 MV（type=1004），对齐 PC 端网易云音源 MV 搜索。
+  Future<List<MvInfo>> searchNetEaseMvs(
+    String keywords, {
+    int limit = 24,
+    int offset = 0,
+  }) async {
+    final baseUri = Uri.parse('https://wyy.music.api.hoilai.cn');
+    final searchUri = baseUri.replace(
+      path: '/search',
+      queryParameters: {
+        'keywords': keywords,
+        'limit': '$limit',
+        'offset': '$offset',
+        'type': '1004',
+      },
+    );
+    final raw = await _client.getRaw(searchUri);
+    final json = asMap(raw);
+    final result = asMap(json['result']);
+    final items = asList(result['mvs'] ?? json['mvs']);
+    return items
+        .whereType<Map>()
+        .map((entry) {
+          final m = asMap(entry);
+          final id = asString(m['id']) ?? '';
+          if (id.isEmpty) return null;
+          final artist =
+              asString(m['artistName']) ??
+              asList(m['artists'])
+                  .whereType<Map>()
+                  .map((a) => asString(asMap(a)['name']) ?? '')
+                  .where((n) => n.isNotEmpty)
+                  .join(' / ');
+          final durMs = asInt(m['duration']) ?? 0;
+          return MvInfo(
+            id: id,
+            hash: 'netease_mv_$id',
+            title: asString(m['name']) ?? '未知 MV',
+            artist: artist.isNotEmpty ? artist : '未知歌手',
+            coverUrl: normalizeImageUrl(
+              asString(m['cover']) ?? asString(m['imgurl']),
+            ),
+            duration: durMs > 0 ? Duration(milliseconds: durMs) : null,
+          );
+        })
+        .whereType<MvInfo>()
+        .toList();
+  }
 }

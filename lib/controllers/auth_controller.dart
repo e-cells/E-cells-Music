@@ -87,6 +87,9 @@ class AuthController extends ChangeNotifier {
 
   bool get isLoggedIn => session?.isValid == true;
 
+  /// 已收藏（「我喜欢」）歌曲的 hash 只读快照，供推荐去腻过滤使用。
+  Set<String> get likedHashes => Set<String>.unmodifiable(_likedHashes);
+
   bool isLiked(Song song) {
     if (song.source == SongSource.webdav) {
       return _webDavController?.isLiked(song) ?? _likedHashes.contains(song.hash);

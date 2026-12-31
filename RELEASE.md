@@ -1,6 +1,6 @@
 # 发版流程清单（每次发版按顺序过一遍）
 
-> 换设备发版也以本文件为准。v2.0.0 起本项目仅发布 Android 端，桌面/Web 平台构建已移除。
+> 换设备发版也以本文件为准。v2.3.0 起同时发布 Android 端与 Windows PC 端（Go 轻量版，源码在 `windows-app/`，本机构建后手动挂到草稿 Release）。
 
 ## 1. 修改版本号（两处必须同步，缺一不可）
 
@@ -55,12 +55,32 @@ gh release create vX.Y.Z --title "易格音乐 vX.Y.Z" --notes "<更新内容>"
 先建 Release 也没关系，Action 之后只会往上面挂 APK，不会覆盖正文。
 涉及签名变更等不兼容升级时，正文须显著写明「先卸载旧版再安装」。
 
+### 5.1 挂载 Windows PC 附件（v2.3.0 起）
+
+PC 版在本机构建（脚本自动获取 Go 1.20.14 工具链，需安装 Inno Setup 6）：
+
+```powershell
+cd windows-app
+powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1   # 产物在 windows-app\dist
+```
+
+草稿 Release 建好后、安卓流水线转正前，把三架构安装包与便携版挂上去（每个附件带同名 `.sha256`）：
+
+```bash
+cd windows-app/dist
+for f in ecells-music-*-setup.exe ecells-music-*-portable.zip; do sha256sum "$f" > "$f.sha256"; done
+gh release upload vX.Y.Z ecells-music-*-setup.exe* ecells-music-*-portable.zip* checksums.txt
+```
+
+附件名 `ecells-music-vX.Y.Z-windows-{x86,x64,arm64}-setup.exe` / `-portable.zip` 是 PC 端更新器与应用内更新（按 `-setup.exe` / `-portable.zip` 后缀）的选包依据，重命名须同步客户端；Android 选包只认 `.apk`，不受影响。
+
 ## 6. 验证
 
 ```bash
 gh run list --limit 3            # Android 流水线应为 success
 gh release view vX.Y.Z           # assets 应含：三变体 apk + 两份别名 apk，均带 .sha256，
                                  # 顺序 impeller-arm64 → skia-arm64 → skia-arm32
+                                 # PC：三架构 setup.exe + portable.zip（各带 .sha256）+ checksums.txt
 ```
 
 ## 7. 收尾（可选）

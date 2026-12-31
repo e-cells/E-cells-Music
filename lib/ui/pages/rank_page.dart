@@ -12,7 +12,9 @@ import '../../models/music_models.dart';
 import '../../services/cache_service.dart';
 import '../../services/music_api.dart';
 import '../adaptive_layout.dart';
+import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/app_feedback.dart' show friendlyServiceErrorMessage;
 import '../widgets/artwork.dart';
 import '../widgets/horizontal_wheel_scroll.dart';
@@ -391,7 +393,7 @@ class RankPageState extends SwrSectionState<RankPage, List<RankCategory>>
                 },
               ),
             ),
-            const SizedBox(height: 166),
+            const SizedBox(height: 28),
           ],
         );
       },
@@ -693,65 +695,50 @@ class _RankCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.ncPalette;
     final size = MediaQuery.sizeOf(context);
     final isCarMode =
         size.width > size.height && ThemeController.instance.carModeEnabled;
 
-    // QQ 式通栏大卡：大封面 + 右侧榜名 + 前 3 首（序号 + 两行歌名/歌手）。
-    // 封面取正方形、尺寸与右侧内容等高（榜名 + 3 行 ≈ 133），视觉上左右齐平。
     final cardPadding = isCarMode ? 14.0 : 12.0;
     final hasRows = rank.songs.isNotEmpty || rank.topPreviews.isNotEmpty;
-    final artworkSize = hasRows ? (isCarMode ? 136.0 : 132.0) : 84.0;
-    final nameFontSize = isCarMode ? 18.0 : 17.0;
-    final songTitleFontSize = isCarMode ? 14.0 : 13.5;
-    final songArtistFontSize = isCarMode ? 12.5 : 12.0;
+    final artworkSize = hasRows ? (isCarMode ? 128.0 : 108.0) : 80.0;
+    final nameFontSize = isCarMode ? 17.5 : 16.0;
+    final songTitleFontSize = isCarMode ? 13.5 : 13.0;
+    final songArtistFontSize = isCarMode ? 12.0 : 11.5;
     final spacing = isCarMode ? 16.0 : 12.0;
     const maxSongs = 3;
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: .06) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(
-          color: isDark ? Colors.white.withValues(alpha: .10) : Colors.white.withValues(alpha: .92),
-          width: 1.1,
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
           onTap: onTap,
           mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Padding(
             padding: EdgeInsets.all(cardPadding),
             child: Row(
               children: [
-                // 封面：TOP1 预览歌曲封面（无则回落官方榜单图）+ 右下淡蓝播钮。
-                // 播钮是独立 InkWell：精准命中只播不跳页；点卡片其他区域进详情。
                 Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? .20 : .08),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(AppRadius.coverCard),
+                    border: Border.all(
+                      color: palette.borderHairline,
+                      width: AppBorder.hairline,
+                    ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.coverCard),
                     child: SizedBox.square(
                       dimension: artworkSize,
                       child: Stack(
@@ -760,7 +747,7 @@ class _RankCard extends StatelessWidget {
                           Artwork(
                             url: rank.cardCoverUrl,
                             size: artworkSize,
-                            borderRadius: 12,
+                            borderRadius: AppRadius.coverCard,
                             icon: Icons.leaderboard_rounded,
                           ),
                           Positioned(
@@ -777,7 +764,6 @@ class _RankCard extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: spacing),
-                // 榜单信息
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -792,15 +778,14 @@ class _RankCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: nameFontSize,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: -0.2,
-                                color: colorScheme.onSurface,
+                                color: palette.textPrimary,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      // 右列：优先可播 songs，其次 songinfo 纯展示预览，最后兜底。
                       ...(() {
                         final rows = rank.songs.isNotEmpty
                             ? rank.songs
@@ -818,8 +803,7 @@ class _RankCard extends StatelessWidget {
                               '查看完整榜单歌曲',
                               style: TextStyle(
                                 fontSize: songTitleFontSize,
-                                color: colorScheme.onSurfaceVariant
-                                    .withValues(alpha: .75),
+                                color: palette.textMuted,
                               ),
                             ),
                           ];
@@ -830,65 +814,58 @@ class _RankCard extends StatelessWidget {
                             (entry) {
                               final i = entry.key;
                               final s = entry.value;
-                                return Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      SizedBox(
-                                        width: 20,
-                                        child: Text(
-                                          '${i + 1}',
-                                          style: TextStyle(
-                                            fontSize: songTitleFontSize + 1,
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 18,
+                                      child: Text(
+                                        '${i + 1}',
+                                        style: AppTextStyles.tabular(
+                                          TextStyle(
+                                            fontSize: songTitleFontSize,
                                             fontWeight: FontWeight.w800,
                                             height: 1.2,
-                                            color: colorScheme.onSurface,
+                                            color: palette.accent,
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text.rich(
+                                        TextSpan(
                                           children: [
-                                            Text(
-                                              s.title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
+                                            TextSpan(
+                                              text: s.title,
                                               style: TextStyle(
                                                 fontSize: songTitleFontSize,
-                                                height: 1.2,
-                                                fontWeight: FontWeight.w700,
-                                                color: colorScheme.onSurface,
+                                                fontWeight: FontWeight.w600,
+                                                color: palette.textPrimary,
                                               ),
                                             ),
-                                            const SizedBox(height: 1),
-                                            Text(
-                                              s.artist.isEmpty
-                                                  ? '未知艺人'
-                                                  : s.artist,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: songArtistFontSize,
-                                                height: 1.2,
-                                                fontWeight: FontWeight.w400,
-                                                color: colorScheme
-                                                    .onSurfaceVariant
-                                                    .withValues(alpha: .8),
+                                            if (s.artist.isNotEmpty)
+                                              TextSpan(
+                                                text: ' - ${s.artist}',
+                                                style: TextStyle(
+                                                  fontSize: songArtistFontSize,
+                                                  fontWeight: FontWeight.w400,
+                                                  color: palette.textMuted,
+                                                ),
                                               ),
-                                            ),
                                           ],
                                         ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         ];
                       })(),
                     ],
@@ -1554,7 +1531,6 @@ class _RankDetailPageState extends State<RankDetailPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       extendBody: true,
@@ -1784,7 +1760,7 @@ class _RankDetailPageState extends State<RankDetailPage> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: bottomInset + 10,
+            bottom: 0,
             child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
           ),
         ],

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../adaptive_layout.dart';
+import '../netease_theme_extension.dart';
 import 'horizontal_wheel_scroll.dart';
 
-/// 统一的分区标题（标题 + 可选尾部操作）。
+/// 统一的分区标题（标题 + 可选尾部操作，网易云经典风格）。
 class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader({
     super.key,
@@ -18,21 +19,43 @@ class AppSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     Widget titleWidget = Text(
       title,
       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-        fontSize: 18,
-        fontWeight: FontWeight.w900,
-        color: Theme.of(context).colorScheme.onSurface,
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+        color: palette.textPrimary,
       ),
     );
 
     Widget? effectiveAction = action;
     if (onTap != null && effectiveAction == null) {
-      effectiveAction = Icon(
-        Icons.chevron_right_rounded,
-        size: 22,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+      effectiveAction = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: palette.borderHairline, width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '更多',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: palette.textSecondary,
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: palette.textSecondary,
+            ),
+          ],
+        ),
       );
     }
 

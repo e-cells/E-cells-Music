@@ -6,6 +6,7 @@ import '../../controllers/player_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/audio_quality_sheet.dart';
 import '../widgets/climax_slider_track.dart';
 import '../widgets/desktop_anchored_menu.dart';
@@ -211,18 +212,18 @@ class _ProgressState extends State<Progress> {
           children: [
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: widget.compact ? 3 : 5,
+                trackHeight: widget.compact ? 2.5 : 3.2,
                 thumbShape: RoundSliderThumbShape(
-                  enabledThumbRadius: widget.compact ? 4 : 5,
+                  enabledThumbRadius: widget.compact ? 4.5 : 5.5,
                 ),
                 overlayShape: RoundSliderOverlayShape(
-                  overlayRadius: widget.compact ? 10 : 14,
+                  overlayRadius: widget.compact ? 11 : 14,
                 ),
                 activeTrackColor: widget.bright
-                    ? Colors.white.withValues(alpha: .86)
+                    ? Colors.white.withValues(alpha: .92)
                     : Theme.of(context).colorScheme.primary,
                 inactiveTrackColor: widget.bright
-                    ? Colors.white.withValues(alpha: .25)
+                    ? Colors.white.withValues(alpha: .22)
                     : Theme.of(context).colorScheme.surfaceContainerHighest,
                 thumbColor: Colors.white,
                 trackShape: _ClimaxSliderTrackShape(
@@ -258,17 +259,21 @@ class _ProgressState extends State<Progress> {
                 children: [
                   Text(
                     formatDuration(shownPosition),
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: widget.compact ? 12 : null,
+                    style: AppTextStyles.tabular(
+                      TextStyle(
+                        color: textColor,
+                        fontSize: widget.compact ? 11.5 : 12,
+                      ),
                     ),
                   ),
                   const Spacer(),
                   Text(
                     formatDuration(player.duration),
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: widget.compact ? 12 : null,
+                    style: AppTextStyles.tabular(
+                      TextStyle(
+                        color: textColor,
+                        fontSize: widget.compact ? 11.5 : 12,
+                      ),
                     ),
                   ),
                 ],
@@ -408,25 +413,11 @@ class Controls extends StatelessWidget {
               height: playButtonSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: isCar ? 0.28 : 0.20),
-                    Colors.white.withValues(alpha: isCar ? 0.12 : 0.08),
-                  ],
-                ),
+                color: Colors.white.withValues(alpha: isCar ? 0.22 : 0.14),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: isCar ? 0.35 : 0.22),
-                  width: 1.2,
+                  color: Colors.white.withValues(alpha: isCar ? 0.65 : 0.58),
+                  width: 1.5,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: IconButton(
                 tooltip: player.isPlaying ? '暂停' : '播放',

@@ -1,22 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 启动主题（易格音乐同款）：彩色背景 + 应用图标。Android 12+ 走系统
-         启动屏；API 26-31 由 androidx core-splashscreen 兼容层呈现同款。
-         MainActivity.onCreate 里的 installSplashScreen() 负责切换到
-         postSplashScreenTheme（NormalTheme）。背景色见 colors.xml 的
-         splash_background（暗色模式取 values-night/colors.xml 的深色值）。 -->
-    <style name="LaunchTheme" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
-        <item name="postSplashScreenTheme">@style/NormalTheme</item>
-    </style>
-    <!-- Theme applied to the Android Window as soon as the process has started.
-         This theme determines the color of the Android Window while your
-         Flutter UI initializes, as well as behind your Flutter UI while its
-         running.
-
-         This Theme is only used starting with V2 of Flutter's Android embedding. -->
+    <!-- 直接以与主界面一致的纯色窗口过渡到 Flutter 首帧，不显示启动画面。 -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowBackground">@color/window_background</item>
     </style>
 </resources>

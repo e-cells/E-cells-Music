@@ -85,6 +85,15 @@ mixin _PlayerSettings on _PlayerControllerBase {
     notifyListeners();
   }
 
+  /// 开关「推荐过滤已收藏歌曲」（默认开启，减少每日推荐与红心歌单重叠）。
+  Future<void> setFilterLikedInRecommendations(bool enabled) async {
+    if (filterLikedInRecommendations == enabled) return;
+    filterLikedInRecommendations = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_filterLikedInRecommendationsSettingKey, enabled);
+    notifyListeners();
+  }
+
   /// 开机自启播放内容（'resume' = 继续播放 / 'daily' = 每日推荐）。
   /// 非法持久化值回落默认 'resume'。
   Future<void> setStartupPlaySource(String source) async {
@@ -383,6 +392,9 @@ mixin _PlayerSettings on _PlayerControllerBase {
         allowCellularPrecache;
     autoPlayOnStartupEnabled =
         prefs.getBool(_autoPlayOnStartupSettingKey) ?? autoPlayOnStartupEnabled;
+    filterLikedInRecommendations =
+        prefs.getBool(_filterLikedInRecommendationsSettingKey) ??
+        filterLikedInRecommendations;
     // 开机自启播放内容恢复（非法值回落默认 resume）。
     startupPlaySource =
         prefs.getString(_startupPlaySourceSettingKey) == 'daily'
@@ -427,6 +439,9 @@ mixin _PlayerSettings on _PlayerControllerBase {
     );
     desktopLyricsEnabled =
         prefs.getBool(_desktopLyricsEnabledSettingKey) ?? desktopLyricsEnabled;
+    lockScreenLyricsEnabled =
+        prefs.getBool(_lockScreenLyricsEnabledSettingKey) ??
+        lockScreenLyricsEnabled;
     final dlVersion = prefs.getInt(_desktopLyricsSettingsVersionKey) ?? 0;
     if (dlVersion >= _desktopLyricsSettingsVersion) {
       final dlSettingsRaw = prefs.getString(_desktopLyricsSettingsKey);
@@ -521,6 +536,29 @@ mixin _PlayerSettings on _PlayerControllerBase {
         _androidLyricSettingsVersion,
       );
     }
+    // Android 锁屏歌词外观配置恢复。
+    final lsVersion = prefs.getInt(_lockScreenLyricSettingsVersionKey) ?? 0;
+    if (lsVersion >= _lockScreenLyricSettingsVersion) {
+      final lsRaw = prefs.getString(_lockScreenLyricSettingsKey);
+      if (lsRaw != null && lsRaw.isNotEmpty) {
+        try {
+          final map = jsonDecode(lsRaw);
+          if (map is Map<String, dynamic>) {
+            lockScreenLyricSettings = LockScreenLyricSettings.fromMap(map);
+          }
+        } catch (_) {}
+      }
+    } else {
+      lockScreenLyricSettings = const LockScreenLyricSettings();
+      await prefs.setString(
+        _lockScreenLyricSettingsKey,
+        jsonEncode(lockScreenLyricSettings.toMap()),
+      );
+      await prefs.setInt(
+        _lockScreenLyricSettingsVersionKey,
+        _lockScreenLyricSettingsVersion,
+      );
+    }
     // 语音搜歌模式恢复（非法值回落默认 all）。
     voiceSearchMode =
         prefs.getString(_voiceSearchModeSettingKey) == 'first' ? 'first' : 'all';
@@ -545,6 +583,10 @@ mixin _PlayerSettings on _PlayerControllerBase {
       // 即重建悬浮窗（易格同行为），不等到第一首 playSong。
       if (desktopLyricsEnabled) {
         unawaited(_syncDesktopLyricsVisibility());
+      }
+      unawaited(_lockScreenLyric.updateSettings(lockScreenLyricSettings));
+      if (lockScreenLyricsEnabled) {
+        unawaited(_syncLockScreenLyricsAll());
       }
     }
     _syncListeningTimeTracker();
@@ -685,6 +727,25 @@ mixin _PlayerSettings on _PlayerControllerBase {
       return _pendingListenTime;
     }
     return _pendingListenTime + DateTime.now().difference(startedAt);
+  }
+
+  /// 单曲实际播放超过 [_playHistoryReportThreshold]（20 秒）后静默上报给酷狗，
+  /// 用于刷新官方推荐画像；本地/WebDAV 歌曲与无有效 ID 歌曲自动跳过。
+  void _maybeReportPlayHistory(Duration pos) {
+    if (!isPlaying || isPreparing) return;
+    if (pos < _playHistoryReportThreshold) return;
+    final song = currentSong;
+    if (song == null || song.hash.isEmpty) return;
+    if (song.source != SongSource.kugou) return;
+    if (_reportedPlayHistoryHash == song.hash) return;
+    final mixSongId = (song.albumAudioId ?? song.id).trim();
+    if (mixSongId.isEmpty || int.tryParse(mixSongId) == null) return;
+    _reportedPlayHistoryHash = song.hash;
+    unawaited(
+      _api
+          .reportPlayHistory(mixSongId: mixSongId)
+          .catchError((Object _) {}),
+    );
   }
 
   Future<void> _maybeReportListeningTime() async {

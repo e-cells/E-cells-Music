@@ -2,8 +2,11 @@ import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
 
+import '../../controllers/personal_fm_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 import '../player/song_tap_handler.dart';
 import 'artwork.dart';
 import 'marquee_text.dart';
@@ -23,6 +26,10 @@ Future<void> showQueueSheet(
     backgroundColor: Theme.of(context).colorScheme.surface,
     builder: (sheetContext) {
       final colorScheme = Theme.of(sheetContext).colorScheme;
+      final fm = PersonalFmController.ofPlayer(player);
+      final listenable = fm != null
+          ? Listenable.merge([player, fm])
+          : player;
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
@@ -30,40 +37,146 @@ Future<void> showQueueSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 头部（队列数 + 清空按钮可用态）同样监听 player，
-              // 面板打开期间队列变化时保持刷新（与桌面端 DesktopQueuePanel 一致）。
+              // 头部（队列数 + 清空按钮可用态）同样监听 player / fm，
+              // 私人 FM 盲盒漫游激活时隐藏待播总数，仅展示当前漫游频道。
               AnimatedBuilder(
-                animation: player,
+                animation: listenable,
                 builder: (context, _) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Row(
-                      children: [
-                        Text(
-                          '播放队列',
-                          style: Theme.of(sheetContext)
-                              .textTheme
-                              .titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${player.queue.length} 首',
-                          style:
-                              Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: player.queue.length > 1
-                              ? () => clearQueue(sheetContext, player)
-                              : null,
-                          child: Text(
-                            '清空',
-                            style: TextStyle(color: colorScheme.error),
+                  final palette = sheetContext.ncPalette;
+                  final isFmBlind = fm != null && fm.isFmActive;
+                  if (isFmBlind) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                '私人漫游 FM',
+                                style: Theme.of(sheetContext)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 17,
+                                    ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '盲盒漫游中 · ${fm.playingModeLabel}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.accent,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              TextButton(
+                                onPressed: () {
+                                  fm.exitFmMode();
+                                  clearQueue(sheetContext, player);
+                                },
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  foregroundColor: palette.textSecondary,
+                                ),
+                                child: const Text(
+                                  '退出漫游',
+                                  style: TextStyle(fontSize: 12.5),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: 8),
+                          Divider(height: 1, color: palette.borderHairline),
+                        ],
+                      ),
+                    );
+                  }
+
+                  final modeIcon = switch (player.playbackMode) {
+                    PlaybackMode.playlistLoop => Icons.repeat_rounded,
+                    PlaybackMode.shuffle => Icons.shuffle_rounded,
+                    PlaybackMode.singleLoop => Icons.repeat_one_rounded,
+                  };
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '当前播放',
+                              style: Theme.of(sheetContext)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 17,
+                                  ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '(${player.queue.length})',
+                              style: AppTextStyles.tabular(
+                                TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () {
+                                player.cyclePlaybackMode();
+                                Toast.info('已切换为${player.playbackModeLabel}');
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      modeIcon,
+                                      size: 16,
+                                      color: palette.textSecondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      player.playbackModeLabel,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: palette.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: '清空队列',
+                              visualDensity: VisualDensity.compact,
+                              iconSize: 19,
+                              color: player.queue.length > 1
+                                  ? palette.textSecondary
+                                  : palette.textMuted.withValues(alpha: 0.4),
+                              onPressed: player.queue.length > 1
+                                  ? () => clearQueue(sheetContext, player)
+                                  : null,
+                              icon: const Icon(Icons.delete_outline_rounded),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: palette.borderHairline),
                       ],
                     ),
                   );
@@ -71,8 +184,69 @@ Future<void> showQueueSheet(
               ),
               Flexible(
                 child: AnimatedBuilder(
-                  animation: player,
+                  animation: listenable,
                   builder: (context, _) {
+                    final isFmBlind = fm != null && fm.isFmActive;
+                    if (isFmBlind) {
+                      final palette = sheetContext.ncPalette;
+                      final current = player.currentSong;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (current != null)
+                            QueueTile(
+                              song: current,
+                              index: 1,
+                              active: true,
+                              isPlaying: player.isPlaying,
+                              onTap: () => Navigator.of(sheetContext).pop(),
+                            ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 16,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.bgInput,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              border: Border.all(
+                                color: palette.borderHairline,
+                                width: AppBorder.hairline,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.radio_rounded,
+                                  size: 20,
+                                  color: palette.textMuted,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '盲盒电台不展示待播列表',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '后续曲目随播智能推荐，可通过播放栏切歌或前往私人 FM 查看「刚听过」',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: palette.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    }
                     if (player.queue.isEmpty) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 32),
@@ -187,61 +361,63 @@ class QueueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final palette = context.ncPalette;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
-          color: active
-              ? colorScheme.primary.withValues(alpha: .09)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          color: active ? palette.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         child: Row(
           children: [
             SizedBox(
               width: 24,
               child: Text(
-                '$index',
+                index.toString().padLeft(2, '0'),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: active
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                    ),
+                style: AppTextStyles.tabular(
+                  TextStyle(
+                    fontSize: 12,
+                    color: active ? palette.accent : palette.textMuted,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            Artwork(url: song.coverUrl, size: 40, borderRadius: 8),
-            const SizedBox(width: 12),
+            const SizedBox(width: 9),
+            Artwork(
+              url: song.coverUrl,
+              size: 38,
+              borderRadius: AppRadius.coverThumb,
+            ),
+            const SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 与 AppSongRow/HomeSongRow 同口径：全部行用跑马灯，
-                  // 文本放得下时内部零开销退化为静态文本，长歌名不再被
-                  // ellipsis 截断。
                   MarqueeText.text(
                     song.title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: active ? colorScheme.primary : null,
-                      fontWeight: FontWeight.w700,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: active ? palette.accent : palette.textPrimary,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                      fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1.5),
                   Text(
                     song.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 12,
                           color: active
-                              ? colorScheme.primary.withValues(alpha: .72)
-                              : colorScheme.onSurfaceVariant,
+                              ? palette.accent.withValues(alpha: .78)
+                              : palette.textSecondary,
                         ),
                   ),
                 ],
@@ -251,16 +427,16 @@ class QueueTile extends StatelessWidget {
               Icon(
                 isPlaying ? Icons.equalizer_rounded : Icons.pause_rounded,
                 size: 18,
-                color: colorScheme.primary,
+                color: palette.accent,
               ),
             if (onDelete != null) ...[
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               IconButton(
-                icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+                icon: const Icon(Icons.close_rounded, size: 18),
                 onPressed: onDelete,
                 visualDensity: VisualDensity.compact,
                 tooltip: '从队列移除',
-                color: colorScheme.onSurfaceVariant,
+                color: palette.textMuted,
                 constraints: const BoxConstraints(),
                 padding: EdgeInsets.zero,
               ),

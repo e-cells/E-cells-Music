@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 
 /// Stub for upstream LiquidGlass UI — 在车机分支中以实色卡片替代，避免 BackdropFilter 带来的 GPU 开销。
 /// 保留相同 API 以便直接复用上游的布局代码，但内部仅用普通 Card/Container 实现。
@@ -41,18 +42,11 @@ class LiquidGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = backgroundColor ??
-        (isDark
-            ? colorScheme.surfaceContainerHighest
-            : Colors.white);
+    final palette = context.ncPalette;
+    final bg = backgroundColor ?? palette.bgSurface;
     final border = Border.all(
-      color: borderColor ??
-          (isDark
-              ? colorScheme.outlineVariant.withValues(alpha: .5)
-              : colorScheme.outlineVariant.withValues(alpha: .5)),
-      width: 1,
+      color: borderColor ?? palette.borderHairline,
+      width: AppBorder.hairline,
     );
     Widget content = Container(
       width: width,
@@ -104,17 +98,10 @@ class LiquidGlassCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final active = activeColor ?? colorScheme.primary;
-    final bg = isActive
-        ? active.withValues(alpha: isDark ? .18 : .12)
-        : (isDark
-            ? colorScheme.surfaceContainerHighest
-            : Colors.white);
-    final borderColor = isActive
-        ? active.withValues(alpha: .5)
-        : colorScheme.outlineVariant.withValues(alpha: .5);
+    final palette = context.ncPalette;
+    final active = activeColor ?? palette.accent;
+    final bg = isActive ? palette.accentSoft : palette.bgSurface;
+    final borderColor = isActive ? active : palette.borderHairline;
     Widget content = Padding(padding: padding, child: child);
     if (onTap != null) {
       content = Material(

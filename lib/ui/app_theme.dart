@@ -5,11 +5,16 @@ import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
 import 'form_factor.dart';
+import 'netease_theme_extension.dart';
 
 class AppTheme {
+  /// 网易云经典红（与 PC 端 app.css `--accent: #ec4141` 保持一致）
+  static const neteaseRed = Color(0xFFEC4141);
+  static const kugouBlue = Color(0xFF009AF3);
+  static const ecellsOrange = Color(0xFFFF6A00);
   static const blue = Color(0xFF1478FF);
   static const gold = Color(0xFFF6A200);
-  static const musicRed = Color(0xFFFF2D55);
+  static const musicRed = Color(0xFFEC4141);
 
   /// 桌面形态的页面转场：三桌面平台统一为轻快 fade。
   static const Map<TargetPlatform, PageTransitionsBuilder>
@@ -21,58 +26,58 @@ class AppTheme {
 
   static ThemeData light({Color? seedColor, bool transparentBackground = false}) {
     return _theme(Brightness.light,
-        seedColor: seedColor ?? gold,
+        seedColor: seedColor ?? neteaseRed,
         transparentBackground: transparentBackground);
   }
 
   static ThemeData dark({Color? seedColor, bool transparentBackground = false}) {
     return _theme(Brightness.dark,
-        seedColor: seedColor ?? gold,
+        seedColor: seedColor ?? neteaseRed,
         transparentBackground: transparentBackground);
   }
 
   static ThemeData _theme(
     Brightness brightness, {
-    Color seedColor = gold,
+    Color seedColor = neteaseRed,
     bool transparentBackground = false,
   }) {
     final isDark = brightness == Brightness.dark;
     // 桌面形态（OS 判定）才注入桌面主题层；测试经 debugDesktopFormFactorOverride 覆盖。
     final desktop = isDesktopFormFactor;
+    final palette = NeteasePalette.fromBrightness(
+      brightness: brightness,
+      seedColor: seedColor,
+    );
     final scheme = ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness)
         .copyWith(
-          primary: isDark ? _lighten(seedColor, 0.18) : seedColor,
-          secondary: musicRed,
+          primary: palette.accent,
+          onPrimary: Colors.white,
+          primaryContainer: palette.accentSoft,
+          onPrimaryContainer: palette.accent,
+          secondary: neteaseRed,
           tertiary: const Color(0xFF24C768),
-          surface: isDark ? const Color(0xFF0B0C10) : Colors.white,
-          surfaceContainerLowest: isDark
-              ? const Color(0xFF06070A)
-              : Colors.white,
-          surfaceContainer: isDark
-              ? const Color(0xFF151820)
-              : const Color(0xFFF4F7FB),
-          surfaceContainerHighest: isDark
-              ? const Color(0xFF202430)
-              : const Color(0xFFEFF5FF),
-          onSurface: isDark ? Colors.white : const Color(0xFF080B12),
-          onSurfaceVariant: isDark
-              ? const Color(0xFFB0B8C6)
-              : const Color(0xFF6F7785),
-          outline: isDark ? const Color(0xFF4D5668) : const Color(0xFFD2DAE7),
-          outlineVariant: isDark
-              ? const Color(0xFF303747)
-              : const Color(0xFFE7EDF7),
+          surface: palette.bgSurface,
+          surfaceContainerLowest: palette.bgApp,
+          surfaceContainerLow: palette.bgZebra,
+          surfaceContainer: palette.bgSidebar,
+          surfaceContainerHigh: palette.bgHover,
+          surfaceContainerHighest: palette.bgInput,
+          onSurface: palette.textPrimary,
+          onSurfaceVariant: palette.textSecondary,
+          outline: palette.textMuted,
+          outlineVariant: palette.borderHairline,
         );
 
     return ThemeData(
       useMaterial3: true,
+      extensions: <ThemeExtension<dynamic>>[palette],
       fontFamily: defaultTargetPlatform == TargetPlatform.windows
           ? 'Microsoft YaHei UI'
           : null,
       colorScheme: scheme,
       scaffoldBackgroundColor: transparentBackground
           ? Colors.transparent
-          : (isDark ? const Color(0xFF06070A) : Colors.white),
+          : palette.bgApp,
       textTheme: const TextTheme(
         labelSmall: TextStyle(fontSize: 10, height: 1.2),
         bodySmall: TextStyle(fontSize: 12, height: 1.3),
@@ -106,11 +111,41 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
+        scrolledUnderElevation: 0,
         backgroundColor: transparentBackground
             ? Colors.transparent
-            : Colors.transparent,
+            : palette.bgSurface,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: scheme.onSurface,
+        foregroundColor: palette.textPrimary,
+        titleTextStyle: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: palette.textPrimary,
+          letterSpacing: -0.2,
+        ),
+        shape: Border(
+          bottom: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
+          ),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: palette.borderHairline,
+        thickness: AppBorder.hairline,
+        space: 1,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: palette.textPrimary,
+        unselectedLabelColor: palette.textSecondary,
+        indicatorColor: palette.accent,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: palette.borderHairline,
+        labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 14.5,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(
@@ -128,30 +163,43 @@ class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: scheme.surface,
+        color: palette.bgSurface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
+          ),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: scheme.surface,
+        backgroundColor: palette.bgSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
             top: Radius.circular(AppRadius.sheet),
+          ),
+          side: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
           ),
         ),
         clipBehavior: Clip.antiAlias,
         dragHandleColor: isDark
-            ? Colors.white.withValues(alpha: .28)
-            : Colors.black.withValues(alpha: .20),
+            ? Colors.white.withValues(alpha: .24)
+            : Colors.black.withValues(alpha: .16),
         dragHandleSize: const Size(36, 4),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 44),
-          textStyle: TextStyle(
-            fontWeight: desktop ? FontWeight.w700 : FontWeight.w800,
+          minimumSize: const Size(48, 42),
+          backgroundColor: palette.accent,
+          foregroundColor: Colors.white,
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
           ),
           shape: const StadiumBorder(),
         ).copyWith(
@@ -166,20 +214,24 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xFF171A22) : Colors.white,
+        fillColor: palette.bgInput,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: BorderSide(
-            color: scheme.outlineVariant.withValues(alpha: .72),
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: scheme.primary, width: 1.3),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide(color: palette.accent, width: 1.2),
         ),
       ),
       // —— 桌面形态专属主题层 ——
@@ -277,11 +329,6 @@ class AppTheme {
       mainAxisMargin: AppDesktopTheme.scrollbarMainAxisMargin,
       minThumbLength: AppDesktopTheme.scrollbarMinThumbLength,
     );
-  }
-
-  /// 将颜色向白色方向提亮。
-  static Color _lighten(Color color, [double amount = 0.2]) {
-    return Color.lerp(color, Colors.white, amount) ?? color;
   }
 }
 

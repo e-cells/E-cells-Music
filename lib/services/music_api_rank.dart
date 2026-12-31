@@ -185,4 +185,90 @@ mixin _MusicApiRank on _MusicApiBase {
         image.fmid: image,
     };
   }
+
+  /// 私人漫游 FM（对接 Rust 引擎 `/personal/fm`）。
+  ///
+  /// - [action]：`'play'` 拉取推荐流，`'garbage'` 上报不感兴趣曲目
+  /// - [mode]：`'normal'` 默认漫游 / `'familiar'` 熟悉旋律 / `'small'` 小众发现
+  Future<List<Song>> personalFm({
+    String action = 'play',
+    String mode = 'normal',
+    String? hash,
+    String? songId,
+    int? playTime,
+  }) async {
+    final query = <String, dynamic>{
+      'action': action,
+      'mode': mode,
+      if (hash != null && hash.isNotEmpty) 'hash': hash,
+      if (songId != null && songId.isNotEmpty) 'songid': songId,
+      'playtime': ?playTime,
+    };
+    final raw = await _client.get('/personal/fm', query);
+    final List items;
+    if (raw is List) {
+      items = raw;
+    } else {
+      final json = asMap(raw);
+      final data = asMap(json['data']);
+      items = asList(
+        json['song_list'] ??
+            data['song_list'] ??
+            json['songs'] ??
+            data['songs'] ??
+            json['list'] ??
+            data['list'],
+      );
+    }
+    return items
+        .whereType<Map>()
+        .map((item) => Song.fromFm(asMap(item)))
+        .where((song) => song.hash.isNotEmpty)
+        .toList();
+  }
+
+  /// 基于种子歌曲（`album_audio_id` 列表）做 AI 相似扩散推荐（对接 `/ai/recommend`）。
+  Future<List<Song>> aiRecommend(List<String> albumAudioIds) async {
+    final ids = albumAudioIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty && int.tryParse(id) != null)
+        .toSet()
+        .take(10)
+        .join(',');
+    if (ids.isEmpty) return const [];
+    final raw = await _client.get('/ai/recommend', {'album_audio_ids': ids});
+    final List items;
+    if (raw is List) {
+      items = raw;
+    } else {
+      final json = asMap(raw);
+      final data = asMap(json['data']);
+      items = asList(
+        json['song_list'] ??
+            data['song_list'] ??
+            json['songs'] ??
+            data['songs'] ??
+            json['list'] ??
+            data['list'],
+      );
+    }
+    return items
+        .whereType<Map>()
+        .map((item) => Song.fromFm(asMap(item)))
+        .where((song) => song.hash.isNotEmpty)
+        .toList();
+  }
+
+  /// 静默上报播放历史给上游（用于刷新官方每日推荐画像）。
+  Future<void> reportPlayHistory({
+    required String mixSongId,
+    int playCount = 1,
+  }) async {
+    final trimmed = mixSongId.trim();
+    if (trimmed.isEmpty || int.tryParse(trimmed) == null) return;
+    await _client.post(
+      '/report/play',
+      query: {'mix_song_id': trimmed, 'play_count': playCount},
+    );
+  }
 }

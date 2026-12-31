@@ -20,7 +20,9 @@ import '../widgets/mv_card.dart';
 import '../widgets/song_action_sheets.dart' show toggleLikeWithFeedback;
 import '../widgets/toast.dart';
 import '../adaptive_layout.dart';
+import '../design_tokens.dart';
 import '../keyboard_focus_guard.dart';
+import '../netease_theme_extension.dart';
 import '../player/song_tap_handler.dart';
 import 'artist_detail_page.dart';
 import 'identify_page.dart';
@@ -92,6 +94,8 @@ class _SearchPageState extends State<SearchPage> {
   bool _searchFocused = false;
   _SearchPlatform _platform = _SearchPlatform.kugou;
   _SearchType _searchType = _SearchType.song;
+  bool _batchMode = false;
+  final Set<String> _selectedSongKeys = <String>{};
 
   // 搜索历史
   final _historyService = SearchHistoryService();
@@ -244,12 +248,19 @@ class _SearchPageState extends State<SearchPage> {
       _suggestions = const [];
       _searched = true;
       _searchError = null;
+      _batchMode = false;
+      _selectedSongKeys.clear();
     });
     var searchSucceeded = false;
     try {
       if (_platform == _SearchPlatform.netease) {
-        final songs = await widget.api.searchNetEaseSongs(keywords);
-        if (mounted && seq == _searchSeq) setState(() => _results = songs);
+        if (_searchType == _SearchType.mv) {
+          final mvs = await widget.api.searchNetEaseMvs(keywords);
+          if (mounted && seq == _searchSeq) setState(() => _mvResults = mvs);
+        } else {
+          final songs = await widget.api.searchNetEaseSongs(keywords);
+          if (mounted && seq == _searchSeq) setState(() => _results = songs);
+        }
       } else if (_platform == _SearchPlatform.webdav) {
         final webDav = widget.player.webDavController;
         final songs = webDav?.searchSongs(keywords) ?? const <Song>[];
@@ -338,7 +349,16 @@ class _SearchPageState extends State<SearchPage> {
 
   void _switchPlatform(_SearchPlatform platform) {
     if (_platform == platform) return;
-    setState(() => _platform = platform);
+    setState(() {
+      _platform = platform;
+      _batchMode = false;
+      _selectedSongKeys.clear();
+      if (platform == _SearchPlatform.netease &&
+          _searchType != _SearchType.song &&
+          _searchType != _SearchType.mv) {
+        _searchType = _SearchType.song;
+      }
+    });
     // 如果已有搜索关键词，切换平台后自动重新搜索
     final text = _controller.text.trim();
     if (text.isNotEmpty && _searched) {
@@ -348,11 +368,57 @@ class _SearchPageState extends State<SearchPage> {
 
   void _switchSearchType(_SearchType type) {
     if (_searchType == type) return;
-    setState(() => _searchType = type);
+    setState(() {
+      _searchType = type;
+      _batchMode = false;
+      _selectedSongKeys.clear();
+    });
     final text = _controller.text.trim();
     if (text.isNotEmpty && _searched) {
       _search(text);
     }
+  }
+
+  void _toggleSelectSong(Song song) {
+    final key = SearchSongResults.songSelectKey(song);
+    setState(() {
+      if (!_selectedSongKeys.add(key)) {
+        _selectedSongKeys.remove(key);
+      }
+    });
+  }
+
+  void _toggleSelectAllSongs() {
+    final allKeys = _results.map(SearchSongResults.songSelectKey).toSet();
+    final allSelected =
+        allKeys.isNotEmpty && allKeys.every(_selectedSongKeys.contains);
+    setState(() {
+      _selectedSongKeys.clear();
+      if (!allSelected) {
+        _selectedSongKeys.addAll(allKeys);
+      }
+    });
+  }
+
+  List<Song> get _selectedSongs => _results
+      .where((s) => _selectedSongKeys.contains(SearchSongResults.songSelectKey(s)))
+      .toList();
+
+  Future<void> _batchDownloadSelected() async {
+    final targets = _selectedSongs;
+    if (targets.isEmpty) return;
+    final downloads = widget.player.downloadController;
+    if (downloads == null) {
+      Toast.info('下载管理器未就绪');
+      return;
+    }
+    await downloads.enqueueBatch(targets, widget.player.audioQuality);
+    if (!mounted) return;
+    Toast.success('已将 ${targets.length} 首歌曲加入下载队列');
+    setState(() {
+      _batchMode = false;
+      _selectedSongKeys.clear();
+    });
   }
 
   void _playSong(Song song) {
@@ -678,7 +744,7 @@ class _SearchPageState extends State<SearchPage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: MediaQuery.paddingOf(context).bottom + 10,
+              bottom: 0,
               child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
             ),
           ],
@@ -694,14 +760,183 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         // 平台切换栏（酷狗 / 网易云 / WebDAV）
         _PlatformSelector(platform: _platform, onChanged: _switchPlatform),
-        // 酷狗搜索类型切换
+        // 搜索类型切换：酷狗支持全 5 种，网易云支持歌曲 / MV（对齐 PC 端）
         if ((text.isNotEmpty || _searched) &&
-            _platform == _SearchPlatform.kugou)
+            (_platform == _SearchPlatform.kugou ||
+                _platform == _SearchPlatform.netease))
           _SearchTypeSelector(
             type: _searchType,
+            types: _platform == _SearchPlatform.netease
+                ? const [_SearchType.song, _SearchType.mv]
+                : _SearchType.values,
             onChanged: _switchSearchType,
           ),
         Expanded(child: _buildContent(context, text)),
+      ],
+    );
+  }
+
+  Widget _buildSongResultsWithToolbar(BuildContext context) {
+    final palette = context.ncPalette;
+    final selectedSongs = _selectedSongs;
+    final allSelected =
+        _results.isNotEmpty && selectedSongs.length == _results.length;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+          child: !_batchMode
+              ? Row(
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () {
+                        if (_results.isNotEmpty) {
+                          widget.player.playSong(_results.first, queue: _results);
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 16),
+                      label: Text(
+                        '播放全部 (${_results.length})',
+                        style: AppTextStyles.tabular(
+                          const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _batchMode = true;
+                          _selectedSongKeys.clear();
+                        });
+                      },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        side: BorderSide(
+                          color: palette.borderHairline,
+                          width: AppBorder.hairline,
+                        ),
+                      ),
+                      icon: const Icon(Icons.checklist_rounded, size: 15),
+                      label: const Text('批量操作', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      TextButton(
+                        onPressed: _toggleSelectAllSongs,
+                        child: Text(
+                          allSelected ? '取消全选' : '全选',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                      Text(
+                        '已选 ${selectedSongs.length} 首',
+                        style: AppTextStyles.tabular(
+                          TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: selectedSongs.isEmpty
+                            ? null
+                            : () {
+                                widget.player.playSong(
+                                  selectedSongs.first,
+                                  queue: selectedSongs,
+                                );
+                                Toast.success(
+                                  '开始播放选中的 ${selectedSongs.length} 首歌曲',
+                                );
+                                setState(() {
+                                  _batchMode = false;
+                                  _selectedSongKeys.clear();
+                                });
+                              },
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text('播放', style: TextStyle(fontSize: 12)),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton(
+                        onPressed: selectedSongs.isEmpty
+                            ? null
+                            : () async {
+                                final added = await widget.player
+                                    .addSongsToQueue(selectedSongs);
+                                if (!mounted) return;
+                                Toast.success('已将 $added 首歌曲加入播放队列');
+                                setState(() {
+                                  _batchMode = false;
+                                  _selectedSongKeys.clear();
+                                });
+                              },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text(
+                          '加入队列',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton(
+                        onPressed: selectedSongs.isEmpty
+                            ? null
+                            : _batchDownloadSelected,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        child: const Text(
+                          '批量下载',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            _batchMode = false;
+                            _selectedSongKeys.clear();
+                          });
+                        },
+                        child: const Text('完成', style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+        Expanded(
+          child: SearchSongResults(
+            songs: _results,
+            onPlay: _playSong,
+            isLiked: (song) => widget.auth.isLiked(song),
+            onLikeTap: (song) => toggleLikeWithFeedback(widget.auth, song),
+            auth: widget.auth,
+            player: widget.player,
+            onViewArtist: _openArtist,
+            selectionMode: _batchMode,
+            selectedKeys: _selectedSongKeys,
+            onToggleSelect: _toggleSelectSong,
+          ),
+        ),
       ],
     );
   }
@@ -719,66 +954,55 @@ class _SearchPageState extends State<SearchPage> {
           onRetry: () => _search(text),
         );
       }
-      // 网易云与 WebDAV 只搜歌曲
-      if (_platform == _SearchPlatform.netease ||
-          _platform == _SearchPlatform.webdav) {
-        if (_platform == _SearchPlatform.webdav) {
-          final webDav = widget.player.webDavController;
-          if (webDav == null || !webDav.isConfigured) {
-            return _WebDavNotConfiguredView(
-              onConfigure: () {
-                if (webDav != null) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => WebDavSettingsPage(controller: webDav),
-                    ),
-                  );
-                } else {
-                  Toast.info('WebDAV 控制器未就绪');
-                }
-              },
-            );
-          }
-          if (webDav.allSongs.isEmpty) {
-            return _WebDavEmptyLibraryView(
-              onSync: () async {
-                setState(() => _loading = true);
-                await webDav.sync();
-                if (mounted) {
-                  _search(text);
-                }
-              },
-            );
-          }
+      // 网易云支持歌曲与 MV；WebDAV 只搜歌曲
+      if (_platform == _SearchPlatform.netease) {
+        if (_searchType == _SearchType.mv) {
+          return _mvResults.isEmpty
+              ? _EmptyResults(keyword: text, noun: 'MV')
+              : _MvResults(mvs: _mvResults, onPlay: _playMv);
         }
         return _results.isEmpty
             ? _EmptyResults(keyword: text)
-            : SearchSongResults(
-                songs: _results,
-                onPlay: _playSong,
-                isLiked: (song) => widget.auth.isLiked(song),
-                onLikeTap: (song) =>
-                    toggleLikeWithFeedback(widget.auth, song),
-                auth: widget.auth,
-                player: widget.player,
-                onViewArtist: _openArtist,
-              );
+            : _buildSongResultsWithToolbar(context);
+      }
+      if (_platform == _SearchPlatform.webdav) {
+        final webDav = widget.player.webDavController;
+        if (webDav == null || !webDav.isConfigured) {
+          return _WebDavNotConfiguredView(
+            onConfigure: () {
+              if (webDav != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WebDavSettingsPage(controller: webDav),
+                  ),
+                );
+              } else {
+                Toast.info('WebDAV 控制器未就绪');
+              }
+            },
+          );
+        }
+        if (webDav.allSongs.isEmpty) {
+          return _WebDavEmptyLibraryView(
+            onSync: () async {
+              setState(() => _loading = true);
+              await webDav.sync();
+              if (mounted) {
+                _search(text);
+              }
+            },
+          );
+        }
+        return _results.isEmpty
+            ? _EmptyResults(keyword: text)
+            : _buildSongResultsWithToolbar(context);
       }
       // 酷狗按类型显示
       switch (_searchType) {
         case _SearchType.song:
           return _results.isEmpty
               ? _EmptyResults(keyword: text)
-              : SearchSongResults(
-                  songs: _results,
-                  onPlay: _playSong,
-                  isLiked: (song) => widget.auth.isLiked(song),
-                  onLikeTap: (song) =>
-                      toggleLikeWithFeedback(widget.auth, song),
-                  auth: widget.auth,
-                  player: widget.player,
-                  onViewArtist: _openArtist,
-                );
+              : _buildSongResultsWithToolbar(context);
         case _SearchType.artist:
           return _artistResults.isEmpty
               ? _EmptyResults(keyword: text, noun: '歌手')
@@ -1004,29 +1228,23 @@ class _SearchPageState extends State<SearchPage> {
         );
       }
 
-      // 历史记录 + 热搜面板：统一为白卡圆角设计，与我的页面/首页一致
+      // 历史记录 + 热搜面板：统一为网易云经典 1px 发丝边框卡片
+      final palette = context.ncPalette;
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final colorScheme = Theme.of(context).colorScheme;
       return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 160),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
         children: [
           if (_searchHistory.isNotEmpty) ...[
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: .06) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                color: palette.bgSurface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(
-                  color: isDark ? Colors.white.withValues(alpha: .10) : Colors.white.withValues(alpha: .92),
-                  width: 1.1,
+                  color: palette.borderHairline,
+                  width: AppBorder.hairline,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1133,19 +1351,12 @@ class _SearchPageState extends State<SearchPage> {
             Container(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
               decoration: BoxDecoration(
-                color: isDark ? Colors.white.withValues(alpha: .06) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
+                color: palette.bgSurface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(
-                  color: isDark ? Colors.white.withValues(alpha: .10) : Colors.white.withValues(alpha: .92),
-                  width: 1.1,
+                  color: palette.borderHairline,
+                  width: AppBorder.hairline,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: _HotSearchPanel(
                 categories: _hotCategories,
@@ -1740,12 +1951,7 @@ class _CategoryKeywordList extends StatelessWidget {
   }
 
   Color _rankColor(int rank, ColorScheme colorScheme) {
-    return switch (rank) {
-      1 => const Color(0xFFFF2D55),
-      2 => const Color(0xFFFF6B35),
-      3 => const Color(0xFFFFB020),
-      _ => colorScheme.onSurfaceVariant,
-    };
+    return rank <= 3 ? colorScheme.primary : colorScheme.onSurfaceVariant;
   }
 }
 
@@ -1757,29 +1963,20 @@ class _SuggestionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? Colors.white.withValues(alpha: .06) : Colors.white;
+    final palette = context.ncPalette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: .10) : Colors.white.withValues(alpha: .92),
-            width: 1.1,
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-              blurRadius: 10,
-              offset: const Offset(0, 3),
-            ),
-          ],
         ),
         child: Material(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16),
+          color: palette.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
           clipBehavior: Clip.antiAlias,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1788,7 +1985,7 @@ class _SuggestionList extends StatelessWidget {
             separatorBuilder: (_, _) => Divider(
               height: 1,
               indent: 52,
-              color: colorScheme.outlineVariant.withValues(alpha: .35),
+              color: palette.borderHairline,
             ),
             itemBuilder: (context, index) {
               final keyword = suggestions[index];
@@ -1797,13 +1994,13 @@ class _SuggestionList extends StatelessWidget {
                     isDesktopFormFactor ? SystemMouseCursors.click : null,
                 dense: true,
                 leading: Container(
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: isDark ? .18 : .10),
+                    color: palette.accentSoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.search_rounded, size: 16, color: colorScheme.primary),
+                  child: Icon(Icons.search_rounded, size: 15, color: palette.accent),
                 ),
                 title: Text(
                   keyword,
@@ -2055,10 +2252,15 @@ class _CarHotSearchColumn extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SearchTypeSelector extends StatelessWidget {
-  const _SearchTypeSelector({required this.type, required this.onChanged});
+  const _SearchTypeSelector({
+    required this.type,
+    required this.onChanged,
+    this.types = _SearchType.values,
+  });
 
   final _SearchType type;
   final ValueChanged<_SearchType> onChanged;
+  final List<_SearchType> types;
 
   static const _labels = {
     _SearchType.song: '歌曲',
@@ -2075,7 +2277,7 @@ class _SearchTypeSelector extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
       child: Row(
         children: [
-          for (final t in _SearchType.values) ...[
+          for (final t in types) ...[
             MouseRegion(
               cursor: isDesktopFormFactor
                   ? SystemMouseCursors.click

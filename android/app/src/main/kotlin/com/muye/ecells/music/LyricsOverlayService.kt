@@ -417,6 +417,17 @@ class LyricsOverlayService : Service() {
         Log.i(TAG, "Overlay hidden")
     }
 
+    /**
+     * 锁屏歌词全屏页显示期间临时隐藏桌面歌词悬浮窗，避免悬浮窗层级高于
+     * Activity 造成叠加遮挡；锁屏页退出时恢复可见（不改持久化开关）。
+     */
+    fun setTemporarilyHiddenForLockScreen(hidden: Boolean) {
+        handler.post {
+            val view = overlayView ?: return@post
+            view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        }
+    }
+
     // ── 原生歌词引擎 ──
 
     /**

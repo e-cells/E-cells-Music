@@ -30,6 +30,7 @@ class _FakePlayerController extends ChangeNotifier
 }
 
 class _FakeAuthController extends ChangeNotifier implements AuthController {
+  @override
   final Set<String> likedHashes = {};
 
   @override

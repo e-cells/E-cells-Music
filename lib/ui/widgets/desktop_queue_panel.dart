@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../controllers/personal_fm_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/music_models.dart';
 import '../player/song_tap_handler.dart';
@@ -97,6 +98,10 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final fm = PersonalFmController.ofPlayer(widget.player);
+    final listenable = fm != null
+        ? Listenable.merge([widget.player, fm])
+        : widget.player;
     return Material(
       color: colorScheme.surface,
       elevation: 12,
@@ -106,9 +111,10 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
         width: kDesktopQueuePanelWidth,
         height: kDesktopQueuePanelHeight,
         child: AnimatedBuilder(
-          animation: widget.player,
+          animation: listenable,
           builder: (context, _) {
             final player = widget.player;
+            final isFmBlind = fm != null && fm.isFmActive;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -117,7 +123,7 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
                   child: Row(
                     children: [
                       Text(
-                        '播放队列',
+                        isFmBlind ? '私人漫游 FM' : '播放队列',
                         style: Theme.of(context)
                             .textTheme
                             .titleMedium
@@ -125,11 +131,15 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${player.queue.length} 首',
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        isFmBlind
+                            ? '盲盒漫游中 · ${fm.playingModeLabel}'
+                            : '${player.queue.length} 首',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: isFmBlind
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                          fontWeight: isFmBlind ? FontWeight.w600 : null,
+                        ),
                       ),
                       const Spacer(),
                       IconButton(
@@ -147,7 +157,14 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
                   thickness: 1,
                   color: colorScheme.outlineVariant.withValues(alpha: .5),
                 ),
-                Expanded(child: _buildList(context, player, colorScheme)),
+                Expanded(
+                  child: _buildList(
+                    context,
+                    player,
+                    colorScheme,
+                    isFmBlind: isFmBlind,
+                  ),
+                ),
               ],
             );
           },
@@ -159,8 +176,63 @@ class _DesktopQueuePanelState extends State<DesktopQueuePanel> {
   Widget _buildList(
     BuildContext context,
     PlayerController player,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool isFmBlind = false,
+  }) {
+    if (isFmBlind) {
+      final current = player.currentSong;
+      return Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            if (current != null)
+              _DesktopQueueRow(
+                song: current,
+                index: 1,
+                active: true,
+                isPlaying: player.isPlaying,
+                onTap: () => Navigator.of(context).pop(),
+              ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+              decoration: BoxDecoration(
+                color: colorScheme.onSurface.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.radio_rounded,
+                    size: 20,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '盲盒电台不展示待播列表',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '后续曲目随播智能推荐，可通过底部播放栏切歌或前往私人 FM 查看「刚听过」',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (player.queue.isEmpty) {
       return Center(
         child: Text(

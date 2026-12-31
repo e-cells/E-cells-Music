@@ -24,6 +24,9 @@ class SearchSongResults extends StatelessWidget {
     required this.auth,
     required this.player,
     required this.onViewArtist,
+    this.selectionMode = false,
+    this.selectedKeys = const {},
+    this.onToggleSelect,
   });
 
   final List<Song> songs;
@@ -33,6 +36,12 @@ class SearchSongResults extends StatelessWidget {
   final AuthController auth;
   final PlayerController player;
   final void Function(Song song) onViewArtist;
+  final bool selectionMode;
+  final Set<String> selectedKeys;
+  final void Function(Song song)? onToggleSelect;
+
+  static String songSelectKey(Song song) =>
+      song.hash.isNotEmpty ? song.hash.toLowerCase() : song.id.toLowerCase();
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +65,31 @@ class SearchSongResults extends StatelessWidget {
                 song.source != SongSource.kugou && song.source != SongSource.webdav;
             // 行视觉与歌单/歌手页统一见 AppSongRow；这里只组装
             // 红心、外部来源标与更多菜单（播中态/律动标由组件内管）。
+            if (selectionMode) {
+              final selected = selectedKeys.contains(songSelectKey(song));
+              return InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => onToggleSelect?.call(song),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: selected,
+                      onChanged: (_) => onToggleSelect?.call(song),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    Expanded(
+                      child: IgnorePointer(
+                        child: AppSongRow(
+                          song: song,
+                          player: player,
+                          onTap: () {},
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
             return AppSongRow(
               song: song,
               player: player,

@@ -361,6 +361,13 @@ mixin _PlayerLyrics on _PlayerControllerBase {
         _androidLyric.calibratePosition(positionMs: lyricPosition.inMilliseconds),
       );
     }
+    if (!isDesktopFormFactor && lockScreenLyricsEnabled) {
+      unawaited(
+        _lockScreenLyric.calibratePosition(
+          positionMs: lyricPosition.inMilliseconds,
+        ),
+      );
+    }
     _syncSuperLyricFromPosition();
     _syncBluetoothLyricsFromPosition();
   }

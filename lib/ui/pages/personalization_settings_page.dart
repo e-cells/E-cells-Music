@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../controllers/theme_controller.dart';
+import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/toast.dart';
 
 /// 个性化设置页面：全局皮肤配色 + 自定义背景图。
@@ -30,10 +32,36 @@ class _PersonalizationSettingsPageState
         builder: (context, _) {
           final tc = widget.themeController;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
-              // ===== 配色方案 =====
-              _SectionHeader(title: '配色方案'),
+              // ===== 外观模式（对齐 PC 端浅色/深色切换） =====
+              const _SectionHeader(title: '外观模式'),
+              const SizedBox(height: 8),
+              _SettingsCard(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: _ThemeModeSegment(
+                      mode: tc.themeMode,
+                      onChanged: tc.setThemeMode,
+                    ),
+                  ),
+                  const _SettingsDivider(),
+                  _SettingsSwitchTile(
+                    icon: Icons.album_rounded,
+                    iconColor: colorScheme.primary,
+                    title: '播放页默认黑胶唱片',
+                    subtitle: tc.vinylCoverMode
+                        ? '当前：经典网易云旋转黑胶与唱臂'
+                        : '当前：大圆角方形专辑封面',
+                    value: tc.vinylCoverMode,
+                    onChanged: tc.setVinylCoverMode,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              // ===== 皮肤与配色方案（首位对齐 PC 端官方三皮肤） =====
+              const _SectionHeader(title: '主题皮肤'),
               const SizedBox(height: 8),
               _SettingsCard(
                 children: [
@@ -177,6 +205,85 @@ class _PersonalizationSettingsPageState
       await widget.themeController.clearBackgroundImage();
       if (mounted) Toast.success('已移除背景图');
     }
+  }
+}
+
+// ===== 外观模式三段式切换（跟随系统 / 浅色 / 深色） =====
+
+class _ThemeModeSegment extends StatelessWidget {
+  const _ThemeModeSegment({
+    required this.mode,
+    required this.onChanged,
+  });
+
+  final ThemeMode mode;
+  final ValueChanged<ThemeMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.ncPalette;
+    const options = [
+      (ThemeMode.system, Icons.brightness_auto_outlined, '跟随系统'),
+      (ThemeMode.light, Icons.light_mode_outlined, '浅色模式'),
+      (ThemeMode.dark, Icons.dark_mode_outlined, '深色模式'),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: palette.bgInput,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          for (final (value, icon, label) in options)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(value),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: mode == value ? palette.bgSurface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                    border: mode == value
+                        ? Border.all(
+                            color: palette.borderHairline,
+                            width: AppBorder.hairline,
+                          )
+                        : null,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: mode == value
+                            ? palette.accent
+                            : palette.textSecondary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: mode == value
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: mode == value
+                              ? palette.textPrimary
+                              : palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 

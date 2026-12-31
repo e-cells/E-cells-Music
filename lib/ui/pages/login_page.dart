@@ -11,6 +11,7 @@ import '../../models/music_models.dart';
 import '../../services/music_api.dart';
 import '../desktop/desktop_window_controls.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/app_dialog.dart';
 import '../widgets/toast.dart';
 
@@ -513,6 +514,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
+    final palette = context.ncPalette;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -521,10 +523,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: isDark
-                ? const [Color(0xFF10233A), Color(0xFF06070A)]
-                : const [Color(0xFFDCEEFF), Color(0xFFF7FBFF), Colors.white],
-            stops: isDark ? const [0, 1] : const [0, .58, 1],
+            colors: [
+              palette.accent.withValues(alpha: isDark ? 0.14 : 0.08),
+              palette.bgApp,
+            ],
+            stops: const [0, 0.42],
           ),
         ),
         child: Stack(

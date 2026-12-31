@@ -27,6 +27,7 @@ import '../widgets/toast.dart';
 import '../adaptive_layout.dart';
 import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../player/song_tap_handler.dart';
 import 'artist_detail_page.dart';
 
@@ -63,15 +64,13 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
   }
   static const _pageSize = 50;
 
-  /// 参考主流音乐 App 的歌单头：进入时居中大封面（图2），上滑时列表
-  /// 圆角面板上移覆盖（图3），置顶后仅留标题+粘性歌曲操作条（图4）。
-  /// 桌面端用紧凑横排头（仿 QQ 音乐 PC：封面左、信息右），高度减半。
-  static const _heroExpandedHeightMobile = 412.0;
-  static const _heroExpandedHeightDesktop = 236.0;
-  static const _stickyHeaderHeight = 68.0;
+  /// 网易云经典紧凑左图右文歌单头：首屏即可直见前几首歌曲。
+  static const _heroExpandedHeightMobile = 264.0;
+  static const _heroExpandedHeightDesktop = 228.0;
+  static const _stickyHeaderHeight = 64.0;
 
-  /// MiniPlayer 悬浮条总高（64 内容 + 2 进度条），定位按钮悬浮其上方。
-  static const _miniPlayerExtent = 66.0;
+  /// 吸底黑胶 MiniPlayer 总高（56dp），定位按钮悬浮其上方。
+  static const _miniPlayerExtent = 56.0;
 
   double get _heroExpandedHeight =>
       isDesktopFormFactor ? _heroExpandedHeightDesktop : _heroExpandedHeightMobile;
@@ -2160,6 +2159,7 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                                       ? _locateRowKey
                                       : null,
                                   song: song,
+                                  index: index + 1,
                                   player: widget.player,
                                   canDelete: _canEdit,
                                   selecting: _isSelecting,
@@ -2243,21 +2243,15 @@ class _PlaylistDetailPageState extends State<PlaylistDetailPage> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: bottomInset + 10,
+                  bottom: 0,
                   child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
                 ),
-              // 右下角手动定位按钮：进入页面不再自动滚动，由用户点击定位。
-              // 多选模式下隐藏（给多选底栏让位）；显隐用 AnimatedBuilder 只
-              // 重建按钮子树，响应切歌，不 setState 整页。
-              // bottom 在 MiniPlayer 顶边之上再留 8px 间隙，避免按钮阴影
-              // 贴住迷你播放条；桌面形态没有迷你播放条（内容区底部已有
-              // DesktopPlayerBar），贴底留常规边距即可。
               if (!_isSelecting)
                 Positioned(
                   right: isDesktopFormFactor ? 24.0 : 16.0,
                   bottom: isDesktopFormFactor
                       ? bottomInset + 16
-                      : bottomInset + _miniPlayerExtent + 10 + 8,
+                      : bottomInset + _miniPlayerExtent + 14,
                   child: AnimatedBuilder(
                     animation: widget.player,
                     builder: (context, _) {
@@ -2778,120 +2772,140 @@ class _HeroHeader extends StatelessWidget {
       );
     }
 
+    final palette = context.ncPalette;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: isDark
-              ? const [Color(0xFF1B2E49), Color(0xFF0D121E), Color(0xFF06070A)]
-              : const [Color(0xFFD3E8FF), Color(0xFFEDF4FF), Color(0xFFFFFFFF)],
-          stops: isDark ? const [0, 0.55, 1] : const [0, 0.62, 1],
+          colors: [
+            palette.bgSidebar,
+            palette.bgSurface,
+          ],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
+          ),
         ),
       ),
       child: SafeArea(
         bottom: false,
         child: Padding(
-          // 顶部避开 pinned AppBar 的 toolbar（状态栏已由 SafeArea 处理）；
-          // 内容总高需收敛在 expandedHeight 内，避免小屏溢出裁剪操作行。
-          padding: const EdgeInsets.fromLTRB(24, kToolbarHeight + 2, 24, 14),
+          padding: const EdgeInsets.fromLTRB(18, kToolbarHeight + 6, 18, 14),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? .35 : .18),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Artwork(
-                  url: info.coverUrl,
-                  size: 132,
-                  borderRadius: 26,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                info.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      height: 1.2,
-                      letterSpacing: -0.3,
-                    ),
-              ),
-              const SizedBox(height: 4),
-              if (info.subtitle?.trim().isNotEmpty == true)
-                Text(
-                  info.subtitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                      ),
-                ),
-              const SizedBox(height: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(
-                    alpha: isDark ? .20 : .10,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _detailMeta(info),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11.5,
-                      ),
-                ),
-              ),
-              const SizedBox(height: 12),
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  _HeroCircleAction(
-                    icon: Icons.share_rounded,
-                    label: '分享',
-                    onTap: onShare,
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadius.coverCard),
+                      border: Border.all(
+                        color: palette.borderHairline,
+                        width: AppBorder.hairline,
+                      ),
+                    ),
+                    child: Artwork(
+                      url: info.coverUrl,
+                      size: 108,
+                      borderRadius: AppRadius.coverCard,
+                    ),
+                  ),
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          info.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                                color: palette.textPrimary,
+                              ),
+                        ),
+                        if (info.subtitle?.trim().isNotEmpty == true) ...[
+                          const SizedBox(height: 5),
+                          Text(
+                            info.subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: palette.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.accentSoft,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            _detailMeta(info),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.tabular(
+                              TextStyle(
+                                color: palette.accent,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _HeroPillAction(
+                      icon: Icons.share_outlined,
+                      label: '分享',
+                      onTap: onShare,
+                    ),
                   ),
                   if (showCollect) ...[
-                    const SizedBox(width: 24),
-                    _HeroCircleAction(
-                      icon: isInLibrary
-                          ? Icons.bookmark_added_rounded
-                          : Icons.bookmark_add_outlined,
-                      label: mutating
-                          ? '请稍候'
-                          : (isInLibrary ? '已收藏' : '收藏'),
-                      onTap: isInLibrary ? onMore : onCollect,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _HeroPillAction(
+                        icon: isInLibrary
+                            ? Icons.bookmark_added_rounded
+                            : Icons.bookmark_add_outlined,
+                        label: mutating
+                            ? '请稍候'
+                            : (isInLibrary ? '已收藏' : '收藏'),
+                        onTap: isInLibrary ? onMore : onCollect,
+                      ),
                     ),
                   ],
-                  const SizedBox(width: 24),
-                  _HeroCircleAction(
-                    icon: downloading
-                        ? Icons.downloading_rounded
-                        : Icons.download_rounded,
-                    label: downloading ? '下载中' : '下载',
-                    onTap: downloadAvailable && !downloading
-                        ? onDownloadAll
-                        : null,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _HeroPillAction(
+                      icon: downloading
+                          ? Icons.downloading_rounded
+                          : Icons.download_outlined,
+                      label: downloading ? '下载中' : '下载',
+                      onTap: downloadAvailable && !downloading
+                          ? onDownloadAll
+                          : null,
+                    ),
                   ),
                 ],
               ),
@@ -2903,69 +2917,7 @@ class _HeroHeader extends StatelessWidget {
   }
 }
 
-/// Hero 区圆形幽灵按钮：图标圆底 + 下方文字，与参考图的分享/下载一致，
-/// 不再用顶栏小图标挤占标题空间。
-class _HeroCircleAction extends StatelessWidget {
-  const _HeroCircleAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final enabled = onTap != null;
-    final fg = enabled
-        ? colorScheme.onSurface
-        : colorScheme.onSurface.withValues(alpha: .38);
-
-    return Opacity(
-      opacity: enabled ? 1 : .55,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Material(
-            color: isDark
-                ? Colors.white.withValues(alpha: .10)
-                : Colors.white.withValues(alpha: .78),
-            shape: const CircleBorder(),
-            elevation: 0,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              mouseCursor: enabled
-                  ? SystemMouseCursors.click
-                  : SystemMouseCursors.basic,
-              child: Padding(
-                padding: const EdgeInsets.all(11),
-                child: Icon(icon, size: 22, color: fg),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: enabled
-                      ? colorScheme.onSurfaceVariant
-                      : colorScheme.onSurfaceVariant.withValues(alpha: .5),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Hero 区胶囊操作按钮（桌面紧凑头专用）：图标 + 文字横排一颗胶囊，
+/// Hero 区胶囊操作按钮：图标 + 文字横排一颗胶囊，
 /// 比圆形双行按钮更省纵向空间。
 class _HeroPillAction extends StatelessWidget {
   const _HeroPillAction({
@@ -3565,6 +3517,7 @@ class _SongRow extends StatelessWidget {
   const _SongRow({
     super.key,
     required this.song,
+    this.index,
     required this.player,
     required this.canDelete,
     required this.selecting,
@@ -3576,6 +3529,7 @@ class _SongRow extends StatelessWidget {
   });
 
   final Song song;
+  final int? index;
   final PlayerController player;
   final bool canDelete;
   final bool selecting;
@@ -3589,6 +3543,7 @@ class _SongRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppSongRow(
       song: song,
+      index: selecting ? null : index,
       player: player,
       onTap: onTap,
       excludeSemantics: isDesktopPlatform,

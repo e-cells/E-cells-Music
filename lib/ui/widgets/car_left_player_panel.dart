@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
+import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
+import '../player/netease_vinyl_disc.dart';
 import '../player/player_route.dart';
 import '../player/song_tap_handler.dart';
 import 'artwork.dart';
@@ -33,6 +37,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
       return SizedBox(width: panelWidth);
     }
     final colorScheme = Theme.of(context).colorScheme;
+    final palette = context.ncPalette;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final height = MediaQuery.sizeOf(context).height;
@@ -97,17 +102,7 @@ class CarLeftPlayerPanel extends StatelessWidget {
             panelPadding,
             sysPadding.bottom + verticalPadding,
           ),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainer,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.35 : 0.6),
-                colorScheme.surfaceContainer,
-              ],
-            ),
-          ),
+          color: palette.bgSidebar,
           child: ClipRect(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -115,38 +110,23 @@ class CarLeftPlayerPanel extends StatelessWidget {
                 _buildHeader(context, colorScheme),
                 const Spacer(),
                 Center(
-                  child: GestureDetector(
-                    onTap: () => PlayerPageRoute.open(
-                      context,
-                      player: player,
-                      auth: auth,
-                    ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: .10)
-                              : Colors.white.withValues(alpha: .92),
-                          width: 1.1,
+                  child: AnimatedBuilder(
+                    animation: ThemeController.instance,
+                    builder: (context, _) {
+                      return NeteaseVinylDisc(
+                        coverUrl: song.coverUrl,
+                        playing: player.isPlaying,
+                        size: artworkSize,
+                        vinylMode: ThemeController.instance.vinylCoverMode,
+                        showTonearm: !isShortScreen,
+                        songKey: song.hash,
+                        onTap: () => PlayerPageRoute.open(
+                          context,
+                          player: player,
+                          auth: auth,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? .22 : .10),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: Artwork(
-                          url: song.coverUrl,
-                          size: artworkSize,
-                          borderRadius: 20,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
                 SizedBox(height: gapSize),
@@ -233,23 +213,12 @@ class CarLeftPlayerPanel extends StatelessWidget {
                 Container(
                   height: controlsHeight,
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: .06)
-                        : Colors.white,
+                    color: palette.bgSurface,
                     borderRadius: BorderRadius.circular(40),
                     border: Border.all(
-                      color: isDark
-                          ? Colors.white.withValues(alpha: .10)
-                          : Colors.white.withValues(alpha: .92),
-                      width: 1.1,
+                      color: palette.borderHairline,
+                      width: AppBorder.hairline,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
                   ),
                   padding: EdgeInsets.symmetric(horizontal: isSmallScreen ? 8 : 12),
                   child: Row(
@@ -336,28 +305,32 @@ class CarLeftPlayerPanel extends StatelessWidget {
   }
 
   Widget _buildHeader(BuildContext context, ColorScheme colorScheme) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.ncPalette;
     return Row(
       children: [
         Container(
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: colorScheme.primary.withValues(alpha: isDark ? .18 : .10),
+            color: palette.accent,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(
-            Icons.music_note_rounded,
-            color: colorScheme.primary,
-            size: 16,
+          alignment: Alignment.center,
+          child: const Text(
+            '易',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 9),
         Text(
           AppConfig.appName,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
               ),
         ),
       ],
@@ -625,19 +598,25 @@ class _CarProgressBar extends StatelessWidget {
               children: [
                 Text(
                   CarLeftPlayerPanel._formatDuration(position),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: AppTextStyles.tabular(
+                    Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ) ??
+                        const TextStyle(fontSize: 11.5),
+                  ),
                 ),
                 Text(
                   CarLeftPlayerPanel._formatDuration(duration),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: AppTextStyles.tabular(
+                    Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ) ??
+                        const TextStyle(fontSize: 11.5),
+                  ),
                 ),
               ],
             ),

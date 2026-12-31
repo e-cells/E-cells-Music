@@ -1,16 +1,27 @@
 import 'package:flutter/material.dart';
 
-/// 全局设计规范 Token：圆角 / 间距 / 阴影。
+/// 全局设计规范 Token：圆角 / 边框 / 间距 / 阴影（对齐 PC 端网易云经典视觉体系）。
 /// 新代码请优先使用这里定义的常量，避免散落魔法数值。
 abstract final class AppRadius {
   static const double xs = 6;
   static const double sm = 8;
-  /// 底部弹窗顶部圆角（紧凑、优雅，QQ 音乐风格）
-  static const double sheet = 10;
+  /// 歌曲缩略图圆角（PC: .song-thumb 6px）
+  static const double coverThumb = 6;
+  /// 歌单/榜单/专辑封面圆角（PC: .cover-box 10px）
+  static const double coverCard = 10;
+  /// 底部弹窗顶部圆角（对齐 PC modal 14px）
+  static const double sheet = 14;
   static const double md = 12;
+  static const double card = 12;
   static const double lg = 16;
+  static const double pill = 18;
   static const double xl = 20;
   static const double xxl = 24;
+}
+
+abstract final class AppBorder {
+  /// 极简发丝边框宽度（对齐 PC 端 1px border）
+  static const double hairline = 0.8;
 }
 
 abstract final class AppSpacing {
@@ -22,9 +33,9 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppShadow {
-  /// 常规卡片阴影。
+  /// 轻盈卡片阴影（PC: --shadow-sm）。深色模式下默认不叠重阴影，以发丝边框区隔层级。
   static const List<BoxShadow> card = [
-    BoxShadow(color: Color(0x14000000), blurRadius: 10, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, 2)),
   ];
 }
 

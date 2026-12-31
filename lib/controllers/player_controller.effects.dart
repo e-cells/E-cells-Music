@@ -176,6 +176,7 @@ mixin _PlayerEffects on _PlayerControllerBase {
         enabled: equalizerEnabled,
         levels: equalizerLevels,
       );
+      unawaited(_applyLoudnessGain(instant: true));
       return;
     }
     await _applyDesktopAudioFilters();
@@ -192,6 +193,7 @@ mixin _PlayerEffects on _PlayerControllerBase {
         enabled: bassBoostEnabled,
         strength: bassBoostStrength,
       );
+      unawaited(_applyLoudnessGain(instant: true));
       return;
     }
     await _applyDesktopAudioFilters();
@@ -454,17 +456,43 @@ mixin _PlayerEffects on _PlayerControllerBase {
     unawaited(_applyLoudnessGain(instant: false));
   }
 
+  /// Android 硬件定点 EQ + 重低音增强防削波余量系数（0.55..1.0）。
+  ///
+  /// 现代流行曲目母带峰值贴近 0 dBFS，当原生 Equalizer 大幅抬升（如 +9dB）或
+  /// 叠加高强度 BassBoost 时，若不预留前置动态余量，鼓点处会触发 16-bit 定点
+  /// 硬削波（Hard Clipping），表现为“刺啦”破音。音效全关时恒返回 1.0。
+  double _computeAndroidHeadroomScale() {
+    if (!_audioEffects.isAndroidEffectsChannel) return 1.0;
+    if (!equalizerEnabled && !bassBoostEnabled) return 1.0;
+
+    var maxEqBoostDb = 0.0;
+    if (equalizerEnabled && equalizerLevels.isNotEmpty) {
+      final maxMb = equalizerLevels.fold<int>(0, math.max);
+      if (maxMb > 0) {
+        maxEqBoostDb = maxMb / 100.0;
+      }
+    }
+    final bassDb = bassBoostEnabled ? (bassBoostStrength * 3.5) : 0.0;
+    final totalBoostDb = maxEqBoostDb + bassDb;
+    if (totalBoostDb <= 2.0) return 1.0;
+
+    final attenuateDb = -((totalBoostDb - 2.0) * 0.45).clamp(0.0, 4.5);
+    return math.pow(10.0, attenuateDb / 20.0).toDouble().clamp(0.55, 1.0);
+  }
+
   /// 应用当前歌曲的响度增益(sessionId 变化或分析完成时调用)。
   /// [instant]=true 直接设置(缓存命中首播/用户调音量);false 走渐变。
   /// 用户音量恒参与合成，响度永远只动自己的系数通道。
   @override
   Future<void> _applyLoudnessGain({bool instant = false}) async {
+    final effectiveUserVolume = (userVolume * _computeAndroidHeadroomScale())
+        .clamp(0.0, 1.0);
     await _loudness.applyGain(
       audioPlayer: audioPlayer,
       audioSessionId:
           _androidAudioSessionId ?? audioPlayer.androidAudioSessionId,
       gainDb: _pendingGainDb,
-      userVolume: userVolume,
+      userVolume: effectiveUserVolume,
       instant: instant,
     );
   }

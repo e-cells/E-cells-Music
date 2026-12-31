@@ -5,7 +5,8 @@
 > - `.github/workflows/build-android.yml`（打 `v*` tag 自动构建 Android 三变体 APK：impeller-arm64 / skia-arm64 / skia-arm32（老车机），另拷两份旧命名别名附件，按固定顺序附加到 Release）
 > - `.github/workflows/publish-release.yml`（Android 构建全绿后自动把草稿 Release 转正）
 >
-> v2.0.0 起本项目仅发布 Android 端（桌面/Web 平台构建已移除）。
+> v2.3.0 起同时发布 Android 端与 Windows PC 端（Go 轻量版，源码在 `windows-app/`，
+> 本机构建后手动挂到草稿 Release，见第六节）；v2.0.0～v2.2.x 仅发布 Android 端。
 
 ---
 
@@ -53,7 +54,7 @@ v2.0.0 起不再维护应用内更新日志（原 `update.md` 已删除）：「
 历史版本列表，应用内更新弹窗展示的正是 GitHub Release 的 body。发版时把
 用户可感知的变更写入 Release 笔记即可（模板见第六节）。
 
-## 版本适用平台标记（历史机制，Android 单端下默认「全平台」）
+## 版本适用平台标记（默认「全平台」）
 
 Release notes 首部可写一行 blockquote 元信息（人可读 + 机器可读），客户端
 `parseApplicablePlatforms` 据此过滤更新提示：
@@ -62,7 +63,7 @@ Release notes 首部可写一行 blockquote 元信息（人可读 + 机器可读
 > 适用平台：全平台
 ```
 
-v2.0.0 起仅发布 Android 端，标记默认写「全平台」即可；词表与机制详见
+v2.3.0 起同时发布 Android 与 Windows PC，标记写「全平台」即可；词表与机制详见
 `lib/models/app_version.dart`（`Windows` / `PC` 等词仍被解析，属于历史遗留）。
 
 ## 五、提交并推送
@@ -90,6 +91,14 @@ tag 推送后立刻用 `gh` CLI 创建**草稿** Release（注意 `--draft`）�
 #    Release 已存在）
 gh release create v2.0.1 --draft --target main \
   --title "易格音乐 v2.0.1" --notes-file <notes-file>
+```
+
+草稿建好后立即挂载 Windows PC 附件（本机先执行 `windows-app/scripts/build_windows.ps1`；
+构建、`.sha256` 生成与附件命名约定见仓库根目录 `RELEASE.md` 5.1 节）：
+
+```bash
+gh release upload vX.Y.Z windows-app/dist/ecells-music-*-setup.exe* \
+  windows-app/dist/ecells-music-*-portable.zip* windows-app/dist/checksums.txt
 ```
 
 Android 构建**成功后**，`publish-release.yml`（监听流水线的 workflow_run 事件）
@@ -176,6 +185,9 @@ CI 完成后 Release 页面应包含（**顺序不能变**，impeller-arm64 在�
 - `e-cells-music-vX.Y.Z-skia-arm32.apk` + `.sha256`
 - `e-cells-music-arm64-v8a-vX.Y.Z.apk` + `.sha256`（旧命名别名，内容同 skia-arm64）
 - `e-cells-music-armeabi-v7a-vX.Y.Z.apk` + `.sha256`（旧命名别名，内容同 skia-arm32）
+- `ecells-music-vX.Y.Z-windows-{x86,x64,arm64}-setup.exe` + `.sha256`（PC 安装包，v2.3.0 起）
+- `ecells-music-vX.Y.Z-windows-{x86,x64,arm64}-portable.zip` + `.sha256`（PC 便携版）
+- `checksums.txt`（PC 产物 SHA256 清单）
 
 > **sha256 sidecar**：CI 为每个附件生成同名 `.sha256` 文件（sha256sum
 > 文本格式）。手动下载的用户可 `sha256sum -c` 自行核对。

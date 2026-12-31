@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
+
 /// 项目统一确认类弹窗语言（参考图版式：18 圆角居中 + 双药丸按钮）。
 ///
 /// - 壳：白底（深色 surfaceContainerLow）、18 圆角、横向 48 边距、
@@ -20,25 +23,26 @@ class AppDialogShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dialogBg =
-        isDark ? colorScheme.surfaceContainerLow : Colors.white;
+    final palette = context.ncPalette;
     return Dialog(
-      backgroundColor: dialogBg,
+      backgroundColor: palette.bgSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
+        side: BorderSide(
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
+        ),
       ),
       insetPadding: const EdgeInsets.symmetric(
-        horizontal: 48,
+        horizontal: 40,
         vertical: 24,
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
           child: child,
         ),
       ),
@@ -211,11 +215,7 @@ abstract final class AppDialogStyle {
     return LinearGradient(
       begin: Alignment.centerLeft,
       end: Alignment.centerRight,
-      colors: [
-        Color.lerp(colorScheme.primary, Colors.white, 0.22) ??
-            colorScheme.primary,
-        colorScheme.primary,
-      ],
+      colors: [colorScheme.primary, colorScheme.primary],
     );
   }
 

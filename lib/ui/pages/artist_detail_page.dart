@@ -885,7 +885,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottomInset + 16,
+              bottom: 0,
               child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
             ),
           ],

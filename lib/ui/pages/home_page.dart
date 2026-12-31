@@ -9,14 +9,18 @@ import '../widgets/app_section.dart';
 import '../../config/app_config.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/mv_player_controller.dart';
+import '../../controllers/personal_fm_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../models/app_version.dart';
 import '../../models/music_models.dart';
 import '../../services/app_update_service.dart';
 import '../../services/cache_service.dart';
 import '../../services/music_api.dart';
+import '../../services/recommendation_freshness_service.dart';
 import '../adaptive_layout.dart';
+import '../design_tokens.dart';
 import '../form_factor.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/app_update_widgets.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cover_play_overlay.dart';
@@ -32,6 +36,7 @@ import '../widgets/toast.dart';
 import '../player/song_tap_handler.dart';
 import 'artist_detail_page.dart';
 import 'mv_player_page.dart';
+import 'personal_fm_page.dart';
 import 'playlist_detail_page.dart';
 import '../../controllers/theme_controller.dart';
 import '../../controllers/download_controller.dart';
@@ -138,6 +143,10 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
       GlobalKey<_RadioSectionState>();
 
   late final AppUpdateService _updateService;
+  final RecommendationFreshnessService _freshness =
+      RecommendationFreshnessService();
+  int _refreshRound = 0;
+  bool _lastFilterLiked = true;
   AppVersionInfo? _availableUpdate;
   var _sectionIndex = 0;
   var _updateBannerDismissed = false;
@@ -158,7 +167,9 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
       controller.addListener(_updateHeaderShrink);
     }
     _updateService = AppUpdateService();
+    _lastFilterLiked = _readFilterLikedSafe();
     widget.auth.addListener(_handleAuthChanged);
+    widget.player.addListener(_handlePlayerSettingsChanged);
     if (AppUpdateService.isSupportedPlatform) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdates());
     }
@@ -203,7 +214,49 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
     }
     _headerShrink.dispose();
     widget.auth.removeListener(_handleAuthChanged);
+    widget.player.removeListener(_handlePlayerSettingsChanged);
     super.dispose();
+  }
+
+  void _handlePlayerSettingsChanged() {
+    final next = _readFilterLikedSafe();
+    if (next == _lastFilterLiked) return;
+    _lastFilterLiked = next;
+    if (mounted) {
+      unawaited(refresh());
+    }
+  }
+
+  bool _readFilterLikedSafe() {
+    try {
+      return widget.player.filterLikedInRecommendations;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<List<Song>> _loadPlaybackHistorySafe() async {
+    try {
+      return await widget.player.getPlaybackHistory(limit: 40);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Set<String> _readLikedHashesSafe() {
+    try {
+      return widget.auth.likedHashes;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  List<PlaylistSummary> _readAuthPlaylistsSafe() {
+    try {
+      return widget.auth.playlists;
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// 车机/竖屏形态切换时同步 PageView 到 [_sectionIndex]。
@@ -853,6 +906,52 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
     }
   }
 
+  /// 私人漫游 FM 流（失败静默降级）：
+  /// - `familiar`（熟悉旋律）：服务端基于红心与常听生成，风格与收藏一致，
+  ///   用于每日推荐补位与首页「发现新歌」（结果仍会过滤已收藏与近期听过）；
+  /// - `small`（小众发现）：仅作熟悉流不足时的探索兜底。
+  Future<List<Song>> _loadFmSongsSafe(String mode) async {
+    try {
+      return await widget.api.personalFm(action: 'play', mode: mode);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// AI 相似扩散推荐：基于非红心/近期听过种子发现新歌，失败静默降级。
+  Future<List<Song>> _loadAiRecommendSafe(List<String> seeds) async {
+    if (seeds.isEmpty) return const [];
+    try {
+      return await widget.api.aiRecommend(seeds);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 基于用户歌单扩散相似歌单（按刷新轮次轮换种子歌单），失败静默降级。
+  Future<List<PlaylistSummary>> _loadSimilarPlaylistsSafe() async {
+    final candidates = _readAuthPlaylistsSafe()
+        .where((p) =>
+            !p.isLikedPlaylist &&
+            !p.isSystemDefaultCollect &&
+            (p.sourceGlobalId?.isNotEmpty == true))
+        .toList();
+    if (candidates.isEmpty) return const [];
+    final picked = candidates[_refreshRound % candidates.length];
+    final gid = picked.sourceGlobalId;
+    if (gid == null || gid.isEmpty) return const [];
+    try {
+      return await widget.api.similarPlaylists(gid);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  void onManualRefreshStart() {
+    _refreshRound++;
+  }
+
   // ---------------- SWR 数据钩子（骨架见 SwrSectionState） ----------------
 
   @override
@@ -874,6 +973,11 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
   HomeData decodeCache(Map<String, dynamic> json) {
     return HomeData(
       daily: DailyRecommend.fromCache(json['daily'] as Map<String, dynamic>),
+      discoverySongs: (json['discoverySongs'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(Song.fromCache)
+          .where((song) => song.hash.isNotEmpty)
+          .toList(),
       playlists: (json['playlists'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(PlaylistSummary.fromCache)
@@ -889,29 +993,121 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
   @override
   Map<String, dynamic> encodeCache(HomeData data) => {
         'daily': data.daily.toCache(),
+        'discoverySongs':
+            data.discoverySongs.map((song) => song.toCache()).toList(),
         'playlists': data.playlists.map((p) => p.toCache()).toList(),
         'topSongs': data.topSongs.map((song) => song.toCache()).toList(),
       };
 
-  /// 三个板块是否至少有一个非空：全空说明多半是接口异常的静默空数据，
+  /// 四个板块是否至少有一个非空：全空说明多半是接口异常的静默空数据，
   /// 不应写入/覆盖内存与磁盘缓存。
   @override
   bool hasContent(HomeData data) =>
       data.daily.songs.isNotEmpty ||
+      data.discoverySongs.isNotEmpty ||
       data.playlists.isNotEmpty ||
       data.topSongs.isNotEmpty;
 
   @override
   Future<HomeData> fetchData() async {
+    final playlistPage = _freshness.computePlaylistPage(
+      refreshRound: _refreshRound,
+    );
     final results = await Future.wait([
       widget.api.dailyRecommend(),
-      widget.api.recommendedPlaylists(),
+      widget.api.recommendedPlaylists(page: playlistPage),
       _loadTopSongsSafe(),
+      _loadPlaybackHistorySafe(),
+      _freshness.loadSeenPlaylists(cache: widget.cache),
+      _loadFmSongsSafe('familiar'),
+      _loadSimilarPlaylistsSafe(),
     ]);
+    final rawDaily = results[0] as DailyRecommend;
+    final rawPlaylists = results[1] as List<PlaylistSummary>;
+    final topSongs = results[2] as List<Song>;
+    final recentHistory = results[3] as List<Song>;
+    final seenPlaylists = results[4] as Map<String, String>;
+    final familiarFmSongs = results[5] as List<Song>;
+    final similarPlaylists = results[6] as List<PlaylistSummary>;
+
+    final likedHashes = _readLikedHashesSafe();
+    final recentHashes = recentHistory.map((s) => s.hash).toList();
+    final filterLiked = _readFilterLikedSafe();
+
+    List<Song>? cachedAiSongs;
+    Future<List<Song>> loadAiOnce() async {
+      if (cachedAiSongs != null) return cachedAiSongs!;
+      final seeds = _freshness.pickSeedAudioIds(
+        recentHistory: recentHistory,
+        dailySongs: rawDaily.songs,
+        likedHashes: likedHashes,
+      );
+      cachedAiSongs = await _loadAiRecommendSafe(seeds);
+      return cachedAiSongs!;
+    }
+
+    final curatedDailySongs = await _freshness.curateDailySongs(
+      rawSongs: rawDaily.songs,
+      likedHashes: likedHashes,
+      recentHashes: recentHashes,
+      filterLiked: filterLiked,
+      fetchSupplement: () async {
+        final aiSongs = await loadAiOnce();
+        return [...familiarFmSongs, ...aiSongs];
+      },
+    );
+    final curatedDaily = DailyRecommend(
+      title: rawDaily.title,
+      subtitle: rawDaily.subtitle,
+      coverUrl: rawDaily.coverUrl ??
+          (curatedDailySongs.isNotEmpty
+              ? curatedDailySongs.first.coverUrl
+              : null),
+      songs: curatedDailySongs,
+    );
+
+    final dailyHashes = curatedDailySongs.map((s) => s.hash).toSet();
+    var discoveryCandidates = <Song>[...familiarFmSongs];
+    var discoverySongs = _freshness.curateDiscoverySongs(
+      candidates: discoveryCandidates,
+      excludeHashes: dailyHashes,
+      likedHashes: likedHashes,
+      recentHashes: recentHashes,
+      filterLiked: filterLiked,
+    );
+    if (discoverySongs.length < 12) {
+      final aiSongs = await loadAiOnce();
+      final smallFmSongs = await _loadFmSongsSafe('small');
+      discoveryCandidates = [...familiarFmSongs, ...aiSongs, ...smallFmSongs];
+      discoverySongs = _freshness.curateDiscoverySongs(
+        candidates: discoveryCandidates,
+        excludeHashes: dailyHashes,
+        likedHashes: likedHashes,
+        recentHashes: recentHashes,
+        filterLiked: filterLiked,
+      );
+    }
+
+    final collectedPlaylistIds = <String>{
+      for (final p in _readAuthPlaylistsSafe()) ...[
+        if (p.id.isNotEmpty) p.id,
+        if (p.sourceGlobalId?.isNotEmpty == true) p.sourceGlobalId!,
+      ],
+    };
+    final curatedPlaylists = _freshness.curateRecommendedPlaylists(
+      candidates: [...similarPlaylists.take(8), ...rawPlaylists],
+      collectedPlaylistIds: collectedPlaylistIds,
+      seenPlaylists: seenPlaylists,
+    );
+    unawaited(
+      _freshness.markPlaylistsShown(curatedPlaylists, cache: widget.cache),
+    );
+
     return HomeData(
-      daily: results[0] as DailyRecommend,
-      playlists: results[1] as List<PlaylistSummary>,
-      topSongs: results[2] as List<Song>,
+      daily: curatedDaily,
+      discoverySongs: discoverySongs,
+      playlists: curatedPlaylists,
+      topSongs: topSongs,
     );
   }
 
@@ -1385,6 +1581,23 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                           visible: showRefreshEqualizer,
                         ),
                       ),
+                    // 网易云经典 5 入口金刚区（非桌面端：每日推荐动态日历 / 排行榜 / 漫游 / 歌单 / 新歌）
+                    if (!isDesktop)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: _NeteaseQuickActionRow(
+                            onDailyTap: () => _openDailyRecommend(data.daily),
+                            onRankTap: () =>
+                                _handleSectionTap(1, animatePage: true),
+                            onRoamTap: () =>
+                                _handleSectionTap(2, animatePage: true),
+                            onPlaylistsTap: () =>
+                                _openRecommendedPlaylists(data.playlists),
+                            onTopSongsTap: () => _openTopSongs(data.topSongs),
+                          ),
+                        ),
+                      ),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding:
@@ -1419,8 +1632,10 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                     _SongSection(
                       key: ValueKey('song_section_$railResetEpoch'),
                       asSlivers: true,
-                      title: '大家都在听',
-                      songs: data.daily.songs,
+                      title: '发现新歌',
+                      songs: data.discoverySongs.isNotEmpty
+                          ? data.discoverySongs
+                          : data.daily.songs,
                       onPlay: _playSong,
                       isLiked: (song) => widget.auth.isLiked(song),
                       onLikeTap: (song) =>
@@ -1452,7 +1667,7 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                       child: _MvFeedSection(api: widget.api),
                     ),
                     SliverToBoxAdapter(
-                      child: SizedBox(height: wideShell ? 24 : 166),
+                      child: SizedBox(height: wideShell ? 24 : 32),
                     ),
                   ],
                 ),
@@ -1477,7 +1692,7 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                       ),
                     ),
                     SliverToBoxAdapter(
-                      child: SizedBox(height: wideShell ? 24 : 166),
+                      child: SizedBox(height: wideShell ? 24 : 32),
                     ),
                   ],
                 ),
@@ -1496,12 +1711,14 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                       child: _RadioSection(
                         key: _radioKey,
                         api: widget.api,
+                        auth: widget.auth,
                         player: widget.player,
                         cache: widget.cache,
+                        downloads: widget.downloads,
                       ),
                     ),
                     SliverToBoxAdapter(
-                      child: SizedBox(height: wideShell ? 24 : 166),
+                      child: SizedBox(height: wideShell ? 24 : 32),
                     ),
                   ],
                 ),
@@ -1510,12 +1727,7 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                 ),
               );
               if (wideShell) {
-                // 宽壳形态（桌面 / 平板侧栏，QQ 音乐 PC 式）：无移动端吸顶
-                // 搜索+胶囊 tab（平板时导航与搜索都在左侧触屏侧栏），切换
-                // 只走侧栏；内容区顶部只保留分区标题（刷新走双击推荐项/
-                // 下拉，不再放刷新按钮）。平板无窗口标题栏，标题行上方补
-                // 状态栏高度。
-                const sectionTitles = ['推荐', '排行榜', '电台'];
+                const sectionTitles = ['发现音乐', '排行榜', '漫游电台'];
                 content = Column(
                   children: [
                     Padding(
@@ -1611,8 +1823,10 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                         children: [
                           _SongSection(
                             key: ValueKey('car_song_section_$railResetEpoch'),
-                            title: '大家都在听',
-                            songs: data.daily.songs,
+                            title: '发现新歌',
+                            songs: data.discoverySongs.isNotEmpty
+                                ? data.discoverySongs
+                                : data.daily.songs,
                             onPlay: _playSong,
                             isLiked: (song) => widget.auth.isLiked(song),
                             onLikeTap: (song) =>
@@ -1657,8 +1871,10 @@ class HomePageState extends SwrSectionState<HomePage, HomeData>
                       child: _RadioSection(
                         key: _radioKey,
                         api: widget.api,
+                        auth: widget.auth,
                         player: widget.player,
                         cache: widget.cache,
+                        downloads: widget.downloads,
                       ),
                     ),
                   ],
@@ -1893,48 +2109,38 @@ class _FeatureCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.ncPalette;
     final size = MediaQuery.sizeOf(context);
     final isLandscape = size.width > size.height;
     final isCarMode = isLandscape && ThemeController.instance.carModeEnabled;
 
-    final imageSize = isCarMode ? 82.0 : 64.0;
+    final imageSize = isCarMode ? 82.0 : 62.0;
     final playSize = isCarMode ? 46.0 : 36.0;
     final playIconSize = isCarMode ? 26.0 : 20.0;
-    final gap = isCarMode ? 14.0 : 10.0;
-    final titleGap = isCarMode ? 7.0 : 6.0;
+    final gap = isCarMode ? 14.0 : 12.0;
+    final titleGap = isCarMode ? 7.0 : 5.0;
     final hintGap = isCarMode ? 4.0 : 3.0;
     final tagHPadding = isCarMode ? 9.0 : 7.0;
-    final tagVPadding = isCarMode ? 4.5 : 3.0;
-    final tagFontSize = isCarMode ? 13.5 : 11.0;
-    final titleFontSize = isCarMode ? 17.5 : 13.0;
-    final hintFontSize = isCarMode ? 13.0 : 11.0;
-    final cardPadding = isCarMode ? const EdgeInsets.all(13) : const EdgeInsets.all(10);
+    final tagVPadding = isCarMode ? 4.5 : 2.5;
+    final tagFontSize = isCarMode ? 13.5 : 10.5;
+    final titleFontSize = isCarMode ? 17.5 : 14.0;
+    final hintFontSize = isCarMode ? 13.0 : 11.5;
+    final cardPadding = isCarMode ? const EdgeInsets.all(13) : const EdgeInsets.all(11);
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: .06) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: .10)
-              : Colors.white.withValues(alpha: .92),
-          width: 1.1,
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? .18 : .06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
           mouseCursor: SystemMouseCursors.click,
           child: Padding(
@@ -1945,25 +2151,20 @@ class _FeatureCard extends StatelessWidget {
                   width: imageSize,
                   height: imageSize,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(AppRadius.coverCard),
+                    border: Border.all(
+                      color: palette.borderHairline,
+                      width: AppBorder.hairline,
+                    ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.coverCard),
                     child: imageUrl == null
                         ? DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: gradient),
-                            ),
+                            decoration: BoxDecoration(color: palette.accentSoft),
                             child: Icon(
                               Icons.album_rounded,
-                              color: Colors.white,
+                              color: palette.accent,
                               size: isCarMode ? 36 : 28,
                             ),
                           )
@@ -1973,12 +2174,10 @@ class _FeatureCard extends StatelessWidget {
                             cacheWidth: 300,
                             cacheHeight: 300,
                             errorBuilder: (_, _, _) => DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(colors: gradient),
-                              ),
+                              decoration: BoxDecoration(color: palette.accentSoft),
                               child: Icon(
                                 Icons.music_note_rounded,
-                                color: Colors.white,
+                                color: palette.accent,
                                 size: isCarMode ? 32 : 26,
                               ),
                             ),
@@ -1998,10 +2197,8 @@ class _FeatureCard extends StatelessWidget {
                           vertical: tagVPadding,
                         ),
                         decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(
-                            alpha: isDark ? .18 : .10,
-                          ),
-                          borderRadius: BorderRadius.circular(isCarMode ? 8 : 7),
+                          color: palette.accentSoft,
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           title,
@@ -2009,8 +2206,8 @@ class _FeatureCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           softWrap: false,
                           style: TextStyle(
-                            color: colorScheme.primary,
-                            fontWeight: FontWeight.w800,
+                            color: palette.accent,
+                            fontWeight: FontWeight.w700,
                             fontSize: tagFontSize,
                             letterSpacing: 0.2,
                           ),
@@ -2023,20 +2220,21 @@ class _FeatureCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         softWrap: false,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                               fontSize: titleFontSize,
+                              color: palette.textPrimary,
                               height: 1.2,
                             ),
                       ),
                       SizedBox(height: hintGap),
                       Text(
-                        isCarMode ? '点击查看歌单 · 右侧播放' : '点击查看歌单',
+                        isCarMode ? '点击查看歌单 · 右侧播放' : '点击查看每日推荐歌单',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         softWrap: false,
                         style: TextStyle(
-                          color: colorScheme.onSurfaceVariant.withValues(alpha: .70),
-                          fontWeight: FontWeight.w600,
+                          color: palette.textMuted,
+                          fontWeight: FontWeight.w500,
                           fontSize: hintFontSize,
                         ),
                       ),
@@ -2050,6 +2248,104 @@ class _FeatureCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 网易云经典 5 入口金刚区（含动态显示今日日期的每日推荐图标）。
+class _NeteaseQuickActionRow extends StatelessWidget {
+  const _NeteaseQuickActionRow({
+    required this.onDailyTap,
+    required this.onRankTap,
+    required this.onRoamTap,
+    required this.onPlaylistsTap,
+    required this.onTopSongsTap,
+  });
+
+  final VoidCallback onDailyTap;
+  final VoidCallback onRankTap;
+  final VoidCallback onRoamTap;
+  final VoidCallback onPlaylistsTap;
+  final VoidCallback onTopSongsTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.ncPalette;
+    final day = DateTime.now().day.toString();
+
+    Widget buildEntry({
+      required String label,
+      required VoidCallback onTap,
+      IconData? icon,
+      String? calendarDay,
+    }) {
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: palette.accentSoft,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: calendarDay != null
+                    ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            size: 22,
+                            color: palette.accent,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              calendarDay,
+                              style: AppTextStyles.tabular(
+                                TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: palette.accent,
+                                  height: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Icon(icon, size: 22, color: palette.accent),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        buildEntry(label: '每日推荐', calendarDay: day, onTap: onDailyTap),
+        buildEntry(label: '私人漫游', icon: Icons.podcasts_rounded, onTap: onRoamTap),
+        buildEntry(label: '歌单广场', icon: Icons.queue_music_rounded, onTap: onPlaylistsTap),
+        buildEntry(label: '热歌榜单', icon: Icons.leaderboard_rounded, onTap: onRankTap),
+        buildEntry(label: '最新单曲', icon: Icons.fiber_new_rounded, onTap: onTopSongsTap),
+      ],
     );
   }
 }
@@ -3169,13 +3465,17 @@ class _RadioSection extends StatefulWidget {
   const _RadioSection({
     super.key,
     required this.api,
+    required this.auth,
     required this.player,
     required this.cache,
+    required this.downloads,
   });
 
   final MusicApi api;
+  final AuthController auth;
   final PlayerController player;
   final CacheService cache;
+  final DownloadController downloads;
 
   @override
   State<_RadioSection> createState() => _RadioSectionState();
@@ -3349,15 +3649,24 @@ class _RadioSectionState extends SwrSectionState<_RadioSection, _RadioData> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 顶部均衡器刷新动画：刷新在途时出现，平时收起不占位。
-                RefreshEqualizer(visible: showRefreshEqualizer),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                  child: _RadioSectionTitle(
-                    title: '推荐电台',
-                    icon: Icons.radio_rounded,
-                  ),
+              // 顶部均衡器刷新动画：刷新在途时出现，平时收起不占位。
+              RefreshEqualizer(visible: showRefreshEqualizer),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                child: _PersonalFmBannerCard(
+                  api: widget.api,
+                  auth: widget.auth,
+                  player: widget.player,
+                  downloads: widget.downloads,
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                child: _RadioSectionTitle(
+                  title: '推荐电台',
+                  icon: Icons.radio_rounded,
+                ),
+              ),
                 if (radio.recommended.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -3445,6 +3754,13 @@ class _RadioSectionState extends SwrSectionState<_RadioSection, _RadioData> {
             children: [
               // 顶部均衡器刷新动画：刷新在途时出现，平时收起不占位。
               RefreshEqualizer(visible: showRefreshEqualizer),
+              _PersonalFmBannerCard(
+                api: widget.api,
+                auth: widget.auth,
+                player: widget.player,
+                downloads: widget.downloads,
+              ),
+              const SizedBox(height: 18),
               _RadioSectionTitle(
                 title: '推荐电台',
                 icon: Icons.radio_rounded,
@@ -3486,6 +3802,172 @@ class _RadioSectionState extends SwrSectionState<_RadioSection, _RadioData> {
               if (radio.recommended.isEmpty && radio.groups.isEmpty)
                 const _RadioEmpty(),
             ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 漫游 Tab 顶部「私人漫游 FM」专属入口卡（对齐网易云私人漫游广播台）。
+class _PersonalFmBannerCard extends StatelessWidget {
+  const _PersonalFmBannerCard({
+    required this.api,
+    required this.auth,
+    required this.player,
+    required this.downloads,
+  });
+
+  final MusicApi api;
+  final AuthController auth;
+  final PlayerController player;
+  final DownloadController downloads;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.ncPalette;
+    final fm = PersonalFmController.obtain(
+      api: api,
+      player: player,
+      likedHashesProvider: () => auth.likedHashes,
+    );
+    return AnimatedBuilder(
+      animation: Listenable.merge([fm, player]),
+      builder: (context, _) {
+        final playing = fm.isFmActive && player.isPlaying;
+        final active = fm.activeTrack;
+        final activeMode = fm.playingMode ?? fm.mode;
+        final freq = PersonalFmController.calcTrackFrequency(
+          active,
+          activeMode,
+        );
+
+        return Material(
+          color: palette.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => PersonalFmPage.open(
+              context,
+              api: api,
+              auth: auth,
+              player: player,
+              downloads: downloads,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(
+                  color: playing
+                      ? palette.accent.withValues(alpha: 0.45)
+                      : palette.borderHairline,
+                  width: AppBorder.hairline,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: palette.accentSoft,
+                      borderRadius: BorderRadius.circular(AppRadius.coverCard),
+                    ),
+                    child: Icon(
+                      Icons.podcasts_rounded,
+                      size: 28,
+                      color: palette.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              '私人漫游 FM',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: playing
+                                    ? palette.accent
+                                    : palette.accentSoft,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                playing
+                                    ? 'ON AIR · FM ${freq.toStringAsFixed(1)}'
+                                    : activeMode.label,
+                                style: AppTextStyles.tabular(
+                                  TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: playing
+                                        ? Colors.white
+                                        : palette.accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          active != null && fm.isFmActive
+                              ? '正在播报：${active.title} - ${active.artist}'
+                              : '默认漫游 · 熟悉旋律 · 小众发现，随缘邂逅好歌',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (fm.isFmActive) {
+                        unawaited(player.togglePlay());
+                      } else {
+                        unawaited(fm.startRoaming());
+                      }
+                    },
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: 20,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -4297,11 +4779,13 @@ class _ErrorView extends StatelessWidget {
 class HomeData {
   const HomeData({
     required this.daily,
+    this.discoverySongs = const [],
     required this.playlists,
     this.topSongs = const [],
   });
 
   final DailyRecommend daily;
+  final List<Song> discoverySongs;
   final List<PlaylistSummary> playlists;
   final List<Song> topSongs;
 }

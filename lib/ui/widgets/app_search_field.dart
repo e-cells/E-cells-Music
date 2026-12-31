@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 import 'marquee_text.dart';
 
 /// 移动端统一搜索胶囊（首页顶栏 / 搜索页 / 歌单内过滤 / 本地检索共用）。
@@ -152,36 +154,35 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bg = isDark
-        ? Colors.white.withValues(alpha: 0.07)
-        : const Color(0xFFF3F4F6);
-    final iconColor =
-        colorScheme.onSurfaceVariant.withValues(alpha: isDark ? 0.65 : 0.5);
-    final hintColor =
-        colorScheme.onSurfaceVariant.withValues(alpha: isDark ? 0.7 : 0.6);
+    final palette = context.ncPalette;
+    final bg = _focused ? palette.bgSurface : palette.bgInput;
+    final iconColor = palette.textMuted;
+    final hintColor = palette.textMuted;
     final textStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: isDark
-              ? colorScheme.onSurface.withValues(alpha: 0.92)
-              : colorScheme.onSurface,
+          color: palette.textPrimary,
           fontWeight: FontWeight.w400,
-          fontSize: 14,
+          fontSize: 13.5,
         );
     final hintStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
           color: hintColor,
           fontWeight: FontWeight.w400,
-          fontSize: 14,
+          fontSize: 13.5,
         );
 
     final borderRadius = BorderRadius.circular(widget.height / 2);
 
-    // 纯入口形态：居中图标 + 提示（首页顶栏同款）。
+    // 纯入口形态：居中图标 + 提示（网易云经典搜索胶囊）。
     if (widget.isTapMode) {
       return Container(
         height: widget.height,
-        decoration: BoxDecoration(color: bg, borderRadius: borderRadius),
+        decoration: BoxDecoration(
+          color: palette.bgInput,
+          borderRadius: borderRadius,
+          border: Border.all(
+            color: palette.borderHairline.withValues(alpha: 0.7),
+            width: AppBorder.hairline,
+          ),
+        ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -210,8 +211,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
       );
     }
 
-    // 可输入形态：与搜索页 AppBar 同款（左对齐图标 + 输入 + 清除）。
-    // 常态透明边框占位，聚焦时染主色细边框，避免聚焦前后尺寸跳动。
+    // 可输入形态：聚焦态亮起 bgSurface + 网易云红边框（对齐 PC 端 .search-wrap:focus-within）。
     return Container(
       height: widget.height,
       decoration: BoxDecoration(
@@ -219,10 +219,13 @@ class _AppSearchFieldState extends State<AppSearchField> {
         borderRadius: borderRadius,
         border: _focused
             ? Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.65),
-                width: 1.3,
+                color: palette.accent,
+                width: 1.2,
               )
-            : Border.all(color: Colors.transparent, width: 1),
+            : Border.all(
+                color: palette.borderHairline.withValues(alpha: 0.7),
+                width: AppBorder.hairline,
+              ),
       ),
       child: Row(
         children: [
@@ -263,10 +266,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
                             icon: Icon(
                               Icons.close_rounded,
                               size: 16,
-                              color: isDark
-                                  ? colorScheme.onSurface
-                                      .withValues(alpha: 0.86)
-                                  : colorScheme.onSurfaceVariant,
+                              color: palette.textSecondary,
                             ),
                             onPressed: _handleClear,
                           )

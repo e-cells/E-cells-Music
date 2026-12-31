@@ -156,8 +156,6 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
     return Scaffold(
       extendBody: true,
       body: AdaptiveContentPadding(
@@ -253,7 +251,7 @@ class _CloudDrivePageState extends State<CloudDrivePage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottomInset + 10,
+              bottom: 0,
               child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
             ),
           ],

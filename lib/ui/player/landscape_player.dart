@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
+import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../../services/lyric_converter.dart';
 import '../form_factor.dart';
@@ -15,7 +16,6 @@ import '../desktop/desktop_player_bar.dart' hide formatDuration;
 import '../pages/android_lyric_settings_page.dart';
 import '../pages/desktop_lyrics_settings_page.dart';
 import '../pages/song_detail_page.dart';
-import '../widgets/artwork.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/desktop_anchored_menu.dart';
 import '../widgets/marquee_text.dart';
@@ -29,6 +29,7 @@ import 'lyric_offset_sheet.dart';
 import 'lyric_seek_pointer_button.dart';
 import 'lyric_views.dart'
     show kLyricShowRomanizationPrefKey, kLyricShowTranslationPrefKey;
+import 'netease_vinyl_disc.dart';
 import 'player_controls.dart';
 import 'song_info_sheet.dart';
 
@@ -271,6 +272,26 @@ class LandscapeHeader extends StatelessWidget {
               ],
             ),
           ),
+          // 切换黑胶 / 方形封面（对齐 PC 端沉浸播放页）
+          if (!isDesktopFormFactor) ...[
+            AnimatedBuilder(
+              animation: ThemeController.instance,
+              builder: (context, _) {
+                final vinyl = ThemeController.instance.vinylCoverMode;
+                return LandscapeHeaderButton(
+                  tooltip: vinyl ? '切换方形封面' : '切换黑胶唱片',
+                  size: compact ? 38 : 44,
+                  iconSize: compact ? 20 : 22,
+                  onPressed: () =>
+                      ThemeController.instance.setVinylCoverMode(!vinyl),
+                  icon: vinyl
+                      ? Icons.crop_square_rounded
+                      : Icons.album_outlined,
+                );
+              },
+            ),
+            SizedBox(width: compact ? 8 : 12),
+          ],
           // 观看 MV（歌曲 ⇄ MV 互切）：车机触控尺寸；MV 反查走酷狗 id
           // 体系，非酷狗源不展示（与「更多」面板里的入口同一约束）。
           if (!isDesktopFormFactor && song.source == SongSource.kugou) ...[
@@ -482,21 +503,15 @@ class LandscapeArtworkShowcase extends StatefulWidget {
 }
 
 class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _rotationController;
+    with WidgetsBindingObserver {
   bool _appHidden = false;
 
   @override
   void initState() {
     super.initState();
-    _rotationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 32),
-    );
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _appHidden = lifecycle != null && _isHiddenState(lifecycle);
-    _syncRotation();
   }
 
   /// 仅在窗口真正不可见（hidden/paused/detached）时冻结：最小化后桌面端
@@ -507,34 +522,16 @@ class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _appHidden = _isHiddenState(state);
-    _syncRotation();
-  }
-
-  @override
-  void didUpdateWidget(covariant LandscapeArtworkShowcase oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.song.hash != widget.song.hash) {
-      _rotationController.value = 0;
+    final hidden = _isHiddenState(state);
+    if (hidden != _appHidden && mounted) {
+      setState(() => _appHidden = hidden);
     }
-    _syncRotation();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _rotationController.dispose();
     super.dispose();
-  }
-
-  void _syncRotation() {
-    if (widget.player.isPlaying && !_appHidden) {
-      if (!_rotationController.isAnimating) {
-        _rotationController.repeat();
-      }
-    } else if (_rotationController.isAnimating) {
-      _rotationController.stop(canceled: false);
-    }
   }
 
   @override
@@ -558,118 +555,23 @@ class _LandscapeArtworkShowcaseState extends State<LandscapeArtworkShowcase>
                   constraints.maxWidth,
                   constraints.maxHeight,
                 );
-                final discSize = (available * (widget.compact ? .84 : .9))
-                    .clamp(150.0, 330.0)
+                final discSize = (available * (widget.compact ? .80 : .84))
+                    .clamp(140.0, 300.0)
                     .toDouble();
-                final coverSize = discSize * (widget.compact ? .58 : .70);
 
                 return Center(
-                  // 旋转唱片是纯装饰动画，仅桌面 Windows 排除语义树
-                  // （AXTree 竞态），移动端保留
-                  child: ExcludeSemantics(
-                    excluding: isDesktopPlatform,
-                    child: SizedBox.square(
-                      dimension: discSize,
-                      child: AnimatedBuilder(
-                        animation: _rotationController,
-                        builder: (context, child) {
-                          return Transform.rotate(
-                            angle: _rotationController.value * math.pi * 2,
-                            child: child,
-                          );
-                        },
-                        // 静态唱片内容外包 RepaintBoundary：每帧只有外层
-                        // Transform.rotate 变化，唱片栅格（含 30px 阴影模糊
-                        // 与多层圆环描边）因此能命中缓存，不必逐帧重绘。
-                        child: RepaintBoundary(
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              // 黑胶唱片本体：拟真深邃黑胶材质 + 细腻同心凹槽微光
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const RadialGradient(
-                                    colors: [
-                                      Color(0xFF252932),
-                                      Color(0xFF14171E),
-                                      Color(0xFF0A0C10),
-                                    ],
-                                    stops: [0.0, 0.65, 1.0],
-                                  ),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.15),
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: .55),
-                                      blurRadius: 28,
-                                      offset: const Offset(0, 14),
-                                    ),
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: .30),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                              // 黑胶唱片同心声波刻槽纹理 (Vinyl Grooves)
-                              for (final ratio in const [.42, .54, .66, .78, .88])
-                                SizedBox.square(
-                                  dimension: discSize * ratio,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: .06,
-                                        ),
-                                        width: 1.0,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ClipOval(
-                                child: Artwork(
-                                  url: widget.song.coverUrl,
-                                  size: coverSize,
-                                  borderRadius: coverSize,
-                                  // 横屏唱片大图：任何形态都保持 2x/600 解码档。
-                                  highRes: true,
-                                ),
-                              ),
-                              // 唱片中心镀银/镀金转轴孔
-                              SizedBox.square(
-                                dimension: discSize * .075,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: const RadialGradient(
-                                      colors: [
-                                        Color(0xFFFFFFFF),
-                                        Color(0xFFD6D9E0),
-                                        Color(0xFF8E93A0),
-                                      ],
-                                      stops: [0.0, 0.5, 1.0],
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: .4),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                  child: AnimatedBuilder(
+                    animation: ThemeController.instance,
+                    builder: (context, _) {
+                      return NeteaseVinylDisc(
+                        coverUrl: widget.song.coverUrl,
+                        playing: widget.player.isPlaying && !_appHidden,
+                        size: discSize,
+                        vinylMode: ThemeController.instance.vinylCoverMode,
+                        showTonearm: !widget.compact,
+                        songKey: widget.song.hash,
+                      );
+                    },
                   ),
                 );
               },

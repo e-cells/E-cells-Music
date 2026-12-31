@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
+import '../../services/lock_screen_lyric_service.dart';
 import '../../services/music_api.dart';
 import '../form_factor.dart';
 import '../pages/android_lyric_settings_page.dart';
 import '../pages/audio_interruption_settings_page.dart';
 import '../pages/desktop_lyrics_settings_page.dart';
+import '../pages/lock_screen_lyric_settings_page.dart';
 import '../pages/playback_history_page.dart';
 import '../pages/playback_stats_page.dart';
 import '../widgets/audio_effects_sheet.dart';
@@ -137,6 +139,17 @@ class PlaybackSettingsSection extends StatelessWidget {
               subtitle: '播放失败时自动降级音质重试',
               value: player.smartQualityEnabled,
               onChanged: player.setSmartQualityEnabled,
+            ),
+            SettingsDivider(),
+            SettingsSwitchTile(
+              icon: Icons.explore_rounded,
+              iconColor: const Color(0xFF5C6BC0),
+              title: '推荐过滤已收藏歌曲',
+              subtitle: player.filterLikedInRecommendations
+                  ? '每日推荐与探索新歌自动过滤「我喜欢」曲目并补充新歌'
+                  : '展示原始推荐结果（包含已收藏歌曲）',
+              value: player.filterLikedInRecommendations,
+              onChanged: player.setFilterLikedInRecommendations,
             ),
             SettingsDivider(),
             // 移动端/车机专属：桌面无蜂窝网络，显示纯属摆设（含前导分隔线）。
@@ -340,6 +353,40 @@ class PlaybackSettingsSection extends StatelessWidget {
                     ),
                   ),
                 ),
+              ],
+              // Android 独立锁屏歌词开关（不依赖桌面歌词）
+              if (player.isLockScreenLyricsSupported) ...[
+                SettingsDivider(),
+                SettingsSwitchTile(
+                  icon: Icons.screen_lock_portrait_rounded,
+                  iconColor: const Color(0xFFAB47BC),
+                  title: '锁屏歌词',
+                  subtitle: '锁屏后在锁屏界面滚动显示歌词',
+                  value: player.lockScreenLyricsEnabled,
+                  onChanged: (value) async {
+                    await player.setLockScreenLyricsEnabled(value);
+                    if (!player.lockScreenLyricsEnabled && value) {
+                      Toast.error('需要悬浮窗权限才能显示锁屏歌词，国产手机请同时允许「锁屏显示」');
+                    }
+                  },
+                ),
+                if (player.lockScreenLyricsEnabled) ...[
+                  SettingsDivider(),
+                  SettingsTile(
+                    icon: Icons.style_rounded,
+                    iconColor: const Color(0xFF8E24AA),
+                    title: '锁屏歌词设置',
+                    subtitle:
+                        '${LockScreenLyricStyle.labelOf(player.lockScreenLyricSettings.style)}'
+                        ' · ${player.lockScreenLyricSettings.fontSize.round()}sp',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            LockScreenLyricSettingsPage(player: player),
+                      ),
+                    ),
+                  ),
+                ],
               ],
               // 语音点歌（系统助手/车机语音）模式：仅 Android 提供该入口
               //（MEDIA_PLAY_FROM_SEARCH + MediaSession 接线）。

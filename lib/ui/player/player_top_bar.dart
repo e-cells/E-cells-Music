@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../../controllers/auth_controller.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/player_logic.dart';
+import '../../controllers/theme_controller.dart';
 import '../../models/music_models.dart';
 import '../form_factor.dart';
 import '../pages/android_lyric_settings_page.dart';
 import '../pages/desktop_lyrics_settings_page.dart';
+import '../pages/lock_screen_lyric_settings_page.dart';
 import '../widgets/audio_effects_sheet.dart';
 import '../widgets/desktop_anchored_menu.dart';
 import '../widgets/marquee_text.dart';
@@ -94,22 +96,81 @@ class TopBar extends StatelessWidget {
     Widget content;
     if (currentPage != null) {
       content = Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
         child: Row(
           children: [
             IconButton(
               tooltip: '返回',
               color: Colors.white,
               onPressed: onClose,
-              icon: const Icon(Icons.keyboard_arrow_down_rounded),
+              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 28),
             ),
             Expanded(
-              child: Center(
-                child: PlayerPageIndicator(
-                  currentPage: currentPage!,
-                  onPageSelected: onPageSelected,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MarqueeText.text(
+                    song.title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onArtistTap(song),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            song.artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.white.withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 14,
+                          color: Colors.white.withValues(alpha: 0.65),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  PlayerPageIndicator(
+                    currentPage: currentPage!,
+                    onPageSelected: onPageSelected,
+                  ),
+                ],
               ),
+            ),
+            AnimatedBuilder(
+              animation: ThemeController.instance,
+              builder: (context, _) {
+                final vinyl = ThemeController.instance.vinylCoverMode;
+                return IconButton(
+                  tooltip: vinyl ? '切换方形封面' : '切换黑胶唱片',
+                  color: Colors.white.withValues(alpha: 0.88),
+                  iconSize: 20,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      ThemeController.instance.setVinylCoverMode(!vinyl),
+                  icon: Icon(
+                    vinyl
+                        ? Icons.crop_square_rounded
+                        : Icons.album_outlined,
+                  ),
+                );
+              },
             ),
             Builder(
               builder: (moreButtonContext) => IconButton(
@@ -391,6 +452,30 @@ void showPlayerMoreSheet({
                 builder: (_) => isDesktopFormFactor
                     ? DesktopLyricsSettingsPage(player: player)
                     : AndroidLyricSettingsPage(player: player),
+              ),
+            ),
+          ),
+      ],
+      if (player.isLockScreenLyricsSupported) ...[
+        SongSheetAction(
+          icon: Icons.screen_lock_portrait_rounded,
+          title: '锁屏歌词',
+          active: player.lockScreenLyricsEnabled,
+          onTap: () async {
+            final target = !player.lockScreenLyricsEnabled;
+            await player.setLockScreenLyricsEnabled(target);
+            if (!player.lockScreenLyricsEnabled && target) {
+              Toast.error('需要悬浮窗权限才能显示锁屏歌词，国产手机请同时允许「锁屏显示」');
+            }
+          },
+        ),
+        if (player.lockScreenLyricsEnabled)
+          SongSheetAction(
+            icon: Icons.style_rounded,
+            title: '锁屏歌词设置',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => LockScreenLyricSettingsPage(player: player),
               ),
             ),
           ),

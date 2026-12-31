@@ -480,14 +480,18 @@ class _ShiyinAppState extends State<ShiyinApp> with WidgetsBindingObserver {
   /// 主窗原生擦除底色与当前主题页面底色保持一致。
   ///
   /// 取值与 AppTheme 的 scaffoldBackgroundColor（非透明背景分支）一致：
-  /// 深色 0xFF06070A / 浅色纯白。
+  /// 深色 0xFF161618 / 浅色 0xFFF5F5F7。
   void _syncWindowEraseBackground() {
-    final dark =
+    final dark = switch (_theme.themeMode) {
+      ThemeMode.dark => true,
+      ThemeMode.light => false,
+      ThemeMode.system =>
         WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-        Brightness.dark;
+            Brightness.dark,
+    };
     unawaited(
       DesktopWindow.syncEraseBackground(
-        dark ? const Color(0xFF06070A) : Colors.white,
+        dark ? const Color(0xFF161618) : const Color(0xFFF5F5F7),
       ),
     );
   }
@@ -534,7 +538,7 @@ class _ShiyinAppState extends State<ShiyinApp> with WidgetsBindingObserver {
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
           navigatorKey: Toast.navigatorKey,
-          themeMode: ThemeMode.system,
+          themeMode: _theme.themeMode,
           theme: AppTheme.light(
             seedColor: _theme.seedColor,
             transparentBackground: _theme.backgroundEnabled,
@@ -687,7 +691,9 @@ class _AppBackgroundState extends State<_AppBackground> {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final overlayColor = isDark ? const Color(0xFF06070A) : Colors.white;
+    final overlayColor = isDark
+        ? const Color(0xFF161618)
+        : const Color(0xFFF5F5F7);
     final opacity = widget.themeController.backgroundOpacity;
 
     return Stack(

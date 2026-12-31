@@ -575,7 +575,7 @@ class _LocalSongsPageState extends State<LocalSongsPage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: MediaQuery.paddingOf(context).bottom + 10,
+              bottom: 0,
               child: MiniPlayerSlot(
                 player: widget.player,
                 auth: widget.auth,

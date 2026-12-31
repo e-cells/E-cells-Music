@@ -93,7 +93,6 @@ class _PlaybackHistoryPageState extends State<PlaybackHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -160,7 +159,7 @@ class _PlaybackHistoryPageState extends State<PlaybackHistoryPage> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: bottomInset + 10,
+              bottom: 0,
               child: MiniPlayerSlot(player: widget.player, auth: widget.auth),
             ),
           ],

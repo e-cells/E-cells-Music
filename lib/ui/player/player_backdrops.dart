@@ -146,14 +146,14 @@ class _ArtworkBackgroundState extends State<ArtworkBackground>
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.black.withValues(alpha: .32),
-                    Colors.black.withValues(alpha: .56),
-                    Colors.black.withValues(alpha: .82),
+                    const Color(0xFF141417).withValues(alpha: .46),
+                    const Color(0xFF121215).withValues(alpha: .64),
+                    const Color(0xFF0D0D10).withValues(alpha: .88),
                   ],
                 ),
               ),
             ),
-            ColoredBox(color: Colors.black.withValues(alpha: .12)),
+            ColoredBox(color: const Color(0xFF161618).withValues(alpha: .16)),
           ],
         ),
       ),
@@ -171,7 +171,7 @@ class FallbackBackground extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF153D35), Color(0xFF061219), Color(0xFF2C1320)],
+          colors: [Color(0xFF28181A), Color(0xFF161618), Color(0xFF101013)],
         ),
       ),
     );

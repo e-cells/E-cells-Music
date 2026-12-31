@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/player_controller.dart';
 import '../../services/playback_stats_service.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 import '../widgets/toast.dart';
 import '../adaptive_layout.dart';
 
@@ -109,34 +111,39 @@ class _StatsContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.ncPalette;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        _SectionHeader(title: '总览'),
-        const SizedBox(height: 8),
-        _StatsCard(
+        // 对齐 PC 端 `.stat-grid` 3 列等宽红数字总览卡片
+        Row(
           children: [
-            _StatRow(
-              icon: Icons.play_circle_outline_rounded,
-              iconColor: Theme.of(context).colorScheme.primary,
-              title: '累计播放',
-              value: '${stats.totalPlays} 次',
+            Expanded(
+              child: _NeteaseStatCard(
+                label: '累计播放',
+                value: '${stats.totalPlays}',
+                unit: '次',
+                palette: palette,
+              ),
             ),
-            const _StatsDivider(),
-            _StatRow(
-              icon: Icons.timer_outlined,
-              iconColor: Theme.of(context).colorScheme.primary,
-              title: '累计听歌时长',
-              value: stats.formattedListenTime,
+            const SizedBox(width: 10),
+            Expanded(
+              child: _NeteaseStatCard(
+                label: '累计时长',
+                value: stats.formattedListenTime,
+                palette: palette,
+              ),
             ),
-            const _StatsDivider(),
-            _StatRow(
-              icon: Icons.calendar_today_outlined,
-              iconColor: Theme.of(context).colorScheme.primary,
-              title: '首次播放',
-              value: stats.firstPlayDate == null
-                  ? '—'
-                  : _formatDate(stats.firstPlayDate!),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _NeteaseStatCard(
+                label: '首次听歌',
+                value: stats.firstPlayDate == null
+                    ? '—'
+                    : _formatDate(stats.firstPlayDate!),
+                palette: palette,
+                compactValue: true,
+              ),
             ),
           ],
         ),
@@ -211,57 +218,93 @@ class _StatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final palette = context.ncPalette;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(14),
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
+        ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Column(children: children),
       ),
     );
   }
 }
 
-class _StatRow extends StatelessWidget {
-  const _StatRow({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
+class _NeteaseStatCard extends StatelessWidget {
+  const _NeteaseStatCard({
+    required this.label,
     required this.value,
+    required this.palette,
+    this.unit,
+    this.compactValue = false,
   });
 
-  final IconData icon;
-  final Color iconColor;
-  final String title;
+  final String label;
   final String value;
+  final NeteasePalette palette;
+  final String? unit;
+  final bool compactValue;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      decoration: BoxDecoration(
+        color: palette.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+          color: palette.borderHairline,
+          width: AppBorder.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 32,
-            child: Icon(icon, size: 22, color: iconColor),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: palette.textMuted,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: iconColor,
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  value,
+                  style: AppTextStyles.tabular(
+                    TextStyle(
+                      fontSize: compactValue ? 15 : 20,
+                      fontWeight: FontWeight.w700,
+                      color: palette.accent,
+                    ),
+                  ),
+                ),
+                if (unit != null) ...[
+                  const SizedBox(width: 2),
+                  Text(
+                    unit!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],

@@ -212,9 +212,9 @@ void main() {
       expect(find.byType(MiniPlayer), findsOneWidget);
       expect(find.byType(LocateCurrentSongButton), findsOneWidget);
 
-      // 移动端预留：66（迷你条）+ 10（底部间距）+ 8（间隙）
+      // 移动端吸底黑胶条预留：56（迷你条）+ 14（间隙）
       final rect = tester.getRect(find.byType(LocateCurrentSongButton));
-      expect(rect.bottom, closeTo(850 - (66 + 10 + 8), 1));
+      expect(rect.bottom, closeTo(850 - (56 + 14), 1));
     });
   });
 }

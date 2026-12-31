@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 
 import '../../models/music_models.dart';
 import '../../services/music_api.dart';
+import '../design_tokens.dart';
+import '../netease_theme_extension.dart';
 
 class CommentListView extends StatefulWidget {
   const CommentListView({
@@ -236,13 +238,23 @@ class _CommentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    final palette = context.ncPalette;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: palette.borderHairline,
+            width: AppBorder.hairline,
+          ),
+        ),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CircleAvatar(
-            radius: 18,
+            radius: 17,
+            backgroundColor: palette.bgInput,
             backgroundImage: comment.userPic != null
                 ? ResizeImage(
                     NetworkImage(comment.userPic!),
@@ -253,50 +265,76 @@ class _CommentRow extends StatelessWidget {
             child: comment.userPic == null
                 ? Icon(
                     Icons.person_rounded,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 17,
+                    color: palette.textMuted,
                   )
                 : null,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  comment.userName ?? '匿名用户',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  comment.content ?? '',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 6),
                 Row(
                   children: [
-                    Icon(
-                      Icons.thumb_up_outlined,
-                      size: 14,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${comment.like?.count ?? 0}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            comment.userName ?? '云村听友',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          if (comment.addtime != null &&
+                              comment.addtime!.isNotEmpty)
+                            Text(
+                              comment.addtime!,
+                              style: AppTextStyles.tabular(
+                                TextStyle(
+                                  fontSize: 11,
+                                  color: palette.textMuted,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Text(
-                      comment.addtime ?? '',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${comment.like?.count ?? 0}',
+                          style: AppTextStyles.tabular(
+                            TextStyle(
+                              fontSize: 11.5,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.thumb_up_outlined,
+                          size: 14,
+                          color: palette.textMuted,
+                        ),
+                      ],
                     ),
                   ],
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  comment.content ?? '',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.55,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ],
             ),

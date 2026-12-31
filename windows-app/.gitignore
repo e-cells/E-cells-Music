@@ -1,0 +1,5 @@
+# 前端依赖与构建产物，均由 scripts/build_windows.ps1 生成，不入库
+frontend/node_modules/
+internal/server/dist/
+dist/
+cmd/ecellsmusic/*.syso

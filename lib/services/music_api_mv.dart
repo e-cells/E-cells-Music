@@ -33,6 +33,7 @@ mixin _MusicApiMv on _MusicApiBase, _MusicApiSearch {
   ///
   /// 返回 null 表示接口未返回有效条目（ lite 身份被 kmr.service 拒答等）。
   Future<MvInfo?> mvDetail(MvInfo mv) async {
+    if (mv.hash.startsWith('netease_mv_')) return mv;
     if (mv.id.isEmpty) return mv;
     final raw = await _client.get('/video/detail', {'id': mv.id});
     final json = asMap(raw);
@@ -61,6 +62,17 @@ mixin _MusicApiMv on _MusicApiBase, _MusicApiSearch {
 
   /// MV 播放地址（/video/url）。清晰度由 hash 决定（见 [resolvePlayHash]）。
   Future<MvUrl> mvUrl(String hash) async {
+    if (hash.startsWith('netease_mv_')) {
+      final mvId = hash.substring('netease_mv_'.length);
+      final uri = Uri.parse('https://wyy.music.api.hoilai.cn').replace(
+        path: '/mv/url',
+        queryParameters: {'id': mvId},
+      );
+      final raw = await _client.getRaw(uri);
+      final data = asMap(asMap(raw)['data']);
+      final url = asString(data['url']) ?? '';
+      return MvUrl(urls: url.isNotEmpty ? [url] : const []);
+    }
     final raw = await _client.get('/video/url', {'hash': hash});
     return MvUrl.fromJson(raw, hash: hash);
   }

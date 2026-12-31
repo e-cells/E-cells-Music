@@ -103,6 +103,16 @@
 
 ---
 
+## 🙏 致谢
+
+本项目的诞生与成长离不开开源社区的无私奉献，特向以下项目及作者致以崇高的敬意：
+
+- [kgka_Music_hl](https://github.com/umr-xiaomai/kgka_Music_hl) —— 灵感与底层协议先驱；
+- [SuperLyricApi](https://github.com/HChenX/SuperLyricApi) —— 优雅的车载系统级歌词广播解决方案；
+- 以及 Flutter / Rust 开源生态中所有杰出的库贡献者。
+
+---
+
 ## 📄 开源协议与免责声明
 
 * 本项目基于 **GPL-3.0** 协议开源免费。
